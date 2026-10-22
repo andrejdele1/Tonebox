@@ -1,0 +1,103 @@
+package com.example.tonebox;
+
+import android.content.Context;
+import android.content.Intent;
+import java.util.*;
+
+public class PlayerState {
+    public static List<Track> original = new ArrayList<>(), queue = new ArrayList<>();
+    public static int index = -1, repeat = 0; // repeat: 0 off, 1 all, 2 one
+    public static boolean shuffle = false, playing = false;
+    public static final List<Runnable> listeners = new ArrayList<>();
+
+    public static Track current() {
+        return index >= 0 && index < queue.size() ? queue.get(index) : null;
+    }
+
+    public static void notifyChanged() {
+        for (Runnable r : new ArrayList<>(listeners)) r.run();
+    }
+
+    public static void setQueue(List<Track> list, int start) {
+        original = new ArrayList<>(list);
+        queue = new ArrayList<>(list);
+        index = Math.max(0, Math.min(start, list.size() - 1));
+        if (shuffle) shuffleKeepCurrent();
+    }
+
+    static void shuffleKeepCurrent() {
+        Track cur = current();
+        List<Track> l = new ArrayList<>(original);
+        if (cur != null) l.remove(cur);
+        Collections.shuffle(l);
+        if (cur != null) l.add(0, cur);
+        queue = l;
+        index = cur != null ? 0 : -1;
+    }
+
+    public static void start(Context c, List<Track> list, int pos) {
+        if (list.isEmpty()) return;
+        setQueue(list, pos);
+        cmd(c, PlayerService.A_PLAY);
+    }
+
+    public static void startShuffled(Context c, List<Track> list) {
+        if (list.isEmpty()) return;
+        shuffle = true;
+        start(c, list, new Random().nextInt(list.size()));
+    }
+
+    public static void toggleShuffle() {
+        shuffle = !shuffle;
+        Track cur = current();
+        if (shuffle) shuffleKeepCurrent();
+        else {
+            queue = new ArrayList<>(original);
+            index = cur == null ? -1 : queue.indexOf(cur);
+        }
+        notifyChanged();
+    }
+
+    public static void cycleRepeat() {
+        repeat = (repeat + 1) % 3;
+        notifyChanged();
+    }
+
+    public static boolean next() {
+        if (queue.isEmpty()) return false;
+        if (index + 1 < queue.size()) { index++; return true; }
+        if (repeat == 1) { index = 0; return true; }
+        return false;
+    }
+
+    public static void prev() {
+        if (index > 0) index--;
+        else if (repeat == 1 && !queue.isEmpty()) index = queue.size() - 1;
+    }
+
+    public static void playNext(Context c, Track t) {
+        if (queue.isEmpty()) {
+            List<Track> l = new ArrayList<>();
+            l.add(t);
+            start(c, l, 0);
+            return;
+        }
+        queue.add(index + 1, t);
+        original.add(t);
+        notifyChanged();
+    }
+
+    public static int position() {
+        return PlayerService.inst == null ? 0 : PlayerService.inst.pos();
+    }
+
+    public static void seek(int ms) {
+        if (PlayerService.inst != null) PlayerService.inst.seek(ms);
+    }
+
+    public static void cmd(Context c, String action) {
+        Intent i = new Intent(c, PlayerService.class).setAction(action);
+        if (PlayerService.A_PLAY.equals(action)) c.startForegroundService(i);
+        else c.startService(i);
+    }
+}
