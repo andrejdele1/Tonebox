@@ -81,10 +81,11 @@ public class CoverLoader {
         } catch (Throwable e) {
             return null;
         } finally {
-            r.release();
+            try {
+                r.release();
+            } catch (Exception ignored) {}
         }
     }
-
     public static void load(final ImageView iv, final String ck, final Track t, final int px) {
         final String k = key(ck, t, px);
         iv.setTag(k);
