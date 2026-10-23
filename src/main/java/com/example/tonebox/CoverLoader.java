@@ -28,7 +28,13 @@ public class CoverLoader {
 
     public static void clear() { cache.evictAll(); missing.clear(); }
 
-    public static String albumKey(Track t) { return "album:" + t.album; }
+    // a custom picture for the song wins, otherwise the album's picture
+    public static String albumKey(Track t) {
+        if (app != null && ImagePicks.has(app, "song:" + t.id)) return "song:" + t.id;
+        return "album:" + t.album;
+    }
+
+    public static String songKey(Track t) { return "song:" + t.id; }
 
     static String key(String ck, Track t, int px) {
         return ck + "|" + (t == null ? 0 : t.id) + "|" + px;
@@ -81,11 +87,10 @@ public class CoverLoader {
         } catch (Throwable e) {
             return null;
         } finally {
-            try {
-                r.release();
-            } catch (Exception ignored) {}
+            r.release();
         }
     }
+
     public static void load(final ImageView iv, final String ck, final Track t, final int px) {
         final String k = key(ck, t, px);
         iv.setTag(k);
