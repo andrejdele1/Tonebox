@@ -2,10 +2,13 @@ package com.example.tonebox;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -19,6 +22,8 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
 
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        MusicLibrary.sp = getSharedPreferences("tonebox", 0);
+        PlayerState.loadFx(MusicLibrary.sp);
         CoverLoader.init(this);
         getWindow().setStatusBarColor(UiUtil.BG);
         getWindow().setNavigationBarColor(UiUtil.BG);
@@ -31,7 +36,7 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
         mini = new MiniPlayerView(this, () -> now.open());
         col.addView(mini, new LinearLayout.LayoutParams(-1, -2));
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
-        now = new NowPlayingScreen(this, () -> lib.refresh());
+        now = new NowPlayingScreen(this, () -> lib.refresh(), this);
         now.setVisibility(View.GONE);
         root.addView(now, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
@@ -69,8 +74,18 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
             runOnUiThread(() -> {
                 if (MusicLibrary.all.isEmpty()) lib.setMessage("No music found on this phone.");
                 else lib.refresh();
+                batteryTip();
             });
         }).start();
+    }
+
+    void batteryTip() {
+        if (MusicLibrary.sp.getBoolean("tip_battery", false)) return;
+        MusicLibrary.sp.edit().putBoolean("tip_battery", true).apply();
+        new AlertDialog.Builder(this).setTitle("Keep music playing")
+                .setMessage("Music keeps playing when you close the app. To stop Honor from killing it, open App info > Battery and set it to Unrestricted. If you see auto-launch or background activity, allow those too.")
+                .setPositiveButton("Open app settings", (d, w) -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
+                .setNegativeButton("Later", null).show();
     }
 
     public void pickImage(String key) {
