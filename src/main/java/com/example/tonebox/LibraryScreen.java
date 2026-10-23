@@ -2,6 +2,7 @@ package com.example.tonebox;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -17,32 +18,42 @@ public class LibraryScreen extends LinearLayout {
     final Host host;
     final Context ctx;
     int tab = 0, sort = 0;
-    boolean grid = true;
-    MusicLibrary.Group detail;
+    boolean grid = true, inDetail;
     String query = "", msg = "Loading your music\u2026";
-    TextView[] chips = new TextView[3];
-    TextView sortBtn, gridBtn, searchBtn, empty, detailTitle;
+    TextView[] chips = new TextView[4];
+    TextView sortBtn, gridBtn, empty;
     EditText search;
-    View controls, chipRow, detailBar;
-    ListView songs;
-    GridView groupsView;
+    View topRow;
+    LinearLayout topBox;
+    ListView mainList;
+    ListAdapter shown;
+    DetailPage detail;
     SongAdapter songAdapter;
-    final Runnable listener = () -> { if (songAdapter != null) songAdapter.notifyDataSetChanged(); };
+    Runnable listener;
+    GroupAdapter.OnGroup groupCb;
+
+    int d(float v) { return UiUtil.dp(ctx, v); }
 
     public LibraryScreen(Context c, Host h) {
         super(c);
         ctx = c;
         host = h;
         setOrientation(VERTICAL);
-        int p = UiUtil.dp(c, 16);
+        int p = d(16);
 
         LinearLayout top = new LinearLayout(c);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(p, UiUtil.dp(c, 12), p, UiUtil.dp(c, 4));
+        top.setPadding(p, d(12), p, d(4));
         top.addView(UiUtil.tv(c, "Your Library", 24, UiUtil.TEXT, true), new LayoutParams(0, -2, 1f));
-        searchBtn = UiUtil.pill(c, "Search");
-        searchBtn.setOnClickListener(x -> toggleSearch());
-        top.addView(searchBtn);
+        TextView plus = UiUtil.pill(c, "+ New");
+        plus.setOnClickListener(x -> Dialogs.newPlaylist(ctx, null, () -> { tab = 3; refresh(); }));
+        LayoutParams pl = new LayoutParams(-2, -2);
+        pl.rightMargin = d(8);
+        top.addView(plus, pl);
+        TextView sb = UiUtil.pill(c, "Search");
+        sb.setOnClickListener(x -> toggleSearch());
+        top.addView(sb);
+        topRow = top;
         addView(top, new LayoutParams(-1, -2));
 
         search = new EditText(c);
@@ -51,87 +62,89 @@ public class LibraryScreen extends LinearLayout {
         search.setHintTextColor(UiUtil.SUB);
         search.setSingleLine(true);
         search.setVisibility(GONE);
-        search.setPadding(p, UiUtil.dp(c, 8), p, UiUtil.dp(c, 8));
+        search.setPadding(p, d(8), p, d(8));
         search.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int a, int b, int d) { }
-            public void onTextChanged(CharSequence s, int a, int b, int d) { query = s.toString(); refresh(); }
+            public void beforeTextChanged(CharSequence s, int a, int b, int n) { }
+            public void onTextChanged(CharSequence s, int a, int b, int n) { query = s.toString(); refreshMain(); }
             public void afterTextChanged(Editable e) { }
         });
         addView(search, new LayoutParams(-1, -2));
 
+        LinearLayout header = new LinearLayout(c);
+        header.setOrientation(VERTICAL);
+        topBox = new LinearLayout(c);
+        topBox.setOrientation(VERTICAL);
+        topBox.setPadding(d(12), d(4), d(12), d(4));
+        header.addView(topBox, new LayoutParams(-1, -2));
+
         HorizontalScrollView hs = new HorizontalScrollView(c);
         hs.setHorizontalScrollBarEnabled(false);
         LinearLayout cr = new LinearLayout(c);
-        cr.setPadding(p, UiUtil.dp(c, 8), p, UiUtil.dp(c, 8));
-        String[] names = {"Songs", "Albums", "Artists"};
-        for (int i = 0; i < 3; i++) {
+        cr.setPadding(p, d(8), p, d(8));
+        String[] names = {"Songs", "Albums", "Artists", "Playlists"};
+        for (int i = 0; i < 4; i++) {
             final int idx = i;
             TextView t = UiUtil.pill(c, names[i]);
             LayoutParams lp = new LayoutParams(-2, -2);
-            lp.rightMargin = UiUtil.dp(c, 8);
+            lp.rightMargin = d(8);
             cr.addView(t, lp);
             chips[i] = t;
-            t.setOnClickListener(x -> { tab = idx; detail = null; refresh(); });
+            t.setOnClickListener(x -> { tab = idx; refreshMain(); });
         }
         hs.addView(cr);
-        chipRow = hs;
-        addView(hs, new LayoutParams(-1, -2));
+        header.addView(hs, new LayoutParams(-1, -2));
 
         LinearLayout ctl = new LinearLayout(c);
         ctl.setGravity(Gravity.CENTER_VERTICAL);
-        ctl.setPadding(p, 0, p, UiUtil.dp(c, 4));
+        ctl.setPadding(p, 0, p, d(4));
         sortBtn = UiUtil.tv(c, "", 14, UiUtil.TEXT, true);
-        sortBtn.setPadding(0, UiUtil.dp(c, 8), UiUtil.dp(c, 8), UiUtil.dp(c, 8));
-        sortBtn.setOnClickListener(x -> { sort = (sort + 1) % 3; refresh(); });
+        sortBtn.setPadding(0, d(8), d(8), d(8));
+        sortBtn.setOnClickListener(x -> { sort = (sort + 1) % 3; refreshMain(); });
         ctl.addView(sortBtn, new LayoutParams(0, -2, 1f));
         gridBtn = UiUtil.tv(c, "", 14, UiUtil.SUB, true);
-        gridBtn.setPadding(UiUtil.dp(c, 8), UiUtil.dp(c, 8), 0, UiUtil.dp(c, 8));
-        gridBtn.setOnClickListener(x -> { grid = !grid; refresh(); });
+        gridBtn.setPadding(d(8), d(8), 0, d(8));
+        gridBtn.setOnClickListener(x -> { grid = !grid; refreshMain(); });
         ctl.addView(gridBtn);
-        controls = ctl;
-        addView(ctl, new LayoutParams(-1, -2));
+        header.addView(ctl, new LayoutParams(-1, -2));
 
-        LinearLayout db = new LinearLayout(c);
-        db.setGravity(Gravity.CENTER_VERTICAL);
-        db.setPadding(p, UiUtil.dp(c, 8), p, UiUtil.dp(c, 8));
-        TextView back = UiUtil.tv(c, "\u2190", 26, UiUtil.TEXT, true);
-        back.setPadding(0, 0, UiUtil.dp(c, 16), 0);
-        back.setOnClickListener(x -> onBack());
-        db.addView(back);
-        detailTitle = UiUtil.tv(c, "", 20, UiUtil.TEXT, true);
-        db.addView(detailTitle, new LayoutParams(0, -2, 1f));
-        TextView shuf = UiUtil.pill(c, "Shuffle");
-        shuf.setOnClickListener(x -> PlayerState.startShuffled(ctx, songAdapter.items));
-        db.addView(shuf);
-        db.setVisibility(GONE);
-        detailBar = db;
-        addView(db, new LayoutParams(-1, -2));
-
-        FrameLayout content = new FrameLayout(c);
+        mainList = new ListView(c);
+        mainList.setDivider(null);
+        mainList.setSelector(android.R.color.transparent);
+        mainList.addHeaderView(header, null, false);
         songAdapter = new SongAdapter(c);
-        songAdapter.onLike = this::refresh;
-        songs = new ListView(c);
-        songs.setDivider(null);
-        songs.setSelector(android.R.color.transparent);
-        songs.setAdapter(songAdapter);
-        songs.setOnItemClickListener((a, x, pos, id) -> PlayerState.start(ctx, songAdapter.items, pos));
-        groupsView = new GridView(c);
-        groupsView.setSelector(android.R.color.transparent);
-        groupsView.setPadding(UiUtil.dp(c, 10), 0, UiUtil.dp(c, 10), 0);
-        groupsView.setClipToPadding(false);
-        groupsView.setOnItemClickListener((a, x, pos, id) -> open((MusicLibrary.Group) a.getItemAtPosition(pos)));
-        groupsView.setOnItemLongClickListener((a, x, pos, id) -> {
-            groupMenu((MusicLibrary.Group) a.getItemAtPosition(pos));
+        songAdapter.actions = new SongAdapter.Actions() {
+            public void pickImage(String key) { host.pickImage(key); }
+            public void refreshAll() { refresh(); }
+        };
+        mainList.setAdapter(songAdapter);
+        shown = songAdapter;
+        mainList.setOnItemClickListener((a, v, pos, id) -> {
+            int i = pos - mainList.getHeaderViewsCount();
+            if (tab == 0 && i >= 0 && i < songAdapter.items.size()) PlayerState.start(ctx, songAdapter.items, i, null);
+        });
+        mainList.setOnItemLongClickListener((a, v, pos, id) -> {
+            int i = pos - mainList.getHeaderViewsCount();
+            if (tab == 0 && i >= 0 && i < songAdapter.items.size()) songAdapter.menu(v, songAdapter.items.get(i));
             return true;
         });
+        listener = () -> songAdapter.notifyDataSetChanged();
+        groupCb = new GroupAdapter.OnGroup() {
+            public void click(MusicLibrary.Group g) { open(g); }
+            public void longClick(MusicLibrary.Group g) { groupMenu(g); }
+        };
+
         empty = UiUtil.tv(c, "", 15, UiUtil.SUB, false);
         empty.setSingleLine(false);
         empty.setGravity(Gravity.CENTER);
-        content.addView(songs, new FrameLayout.LayoutParams(-1, -1));
-        content.addView(groupsView, new FrameLayout.LayoutParams(-1, -1));
+        detail = new DetailPage(c, h, () -> closeDetail(), () -> refreshMain());
+        detail.setVisibility(GONE);
+
+        FrameLayout content = new FrameLayout(c);
+        content.addView(mainList, new FrameLayout.LayoutParams(-1, -1));
         content.addView(empty, new FrameLayout.LayoutParams(-1, -1));
+        content.addView(detail, new FrameLayout.LayoutParams(-1, -1));
         addView(content, new LayoutParams(-1, 0, 1f));
-        refresh();
+        refreshMain();
     }
 
     protected void onAttachedToWindow() {
@@ -147,7 +160,7 @@ public class LibraryScreen extends LinearLayout {
     public void setMessage(String m) { msg = m; refresh(); }
 
     public boolean onBack() {
-        if (detail != null) { detail = null; refresh(); return true; }
+        if (inDetail) { closeDetail(); return true; }
         if (search.getVisibility() == VISIBLE) { toggleSearch(); return true; }
         return false;
     }
@@ -170,68 +183,134 @@ public class LibraryScreen extends LinearLayout {
             Toast.makeText(ctx, "Like some songs first", Toast.LENGTH_SHORT).show();
             return;
         }
-        detail = g;
-        refresh();
+        if (search.getVisibility() == VISIBLE) toggleSearch();
+        inDetail = true;
+        detail.show(g);
+        detail.setVisibility(VISIBLE);
+        mainList.setVisibility(GONE);
+        empty.setVisibility(GONE);
+        topRow.setVisibility(GONE);
+    }
+
+    void closeDetail() {
+        inDetail = false;
+        detail.setVisibility(GONE);
+        mainList.setVisibility(VISIBLE);
+        topRow.setVisibility(VISIBLE);
+        refreshMain();
     }
 
     void groupMenu(final MusicLibrary.Group g) {
         if (g.liked) return;
-        new AlertDialog.Builder(ctx).setTitle(g.name)
-                .setItems(new String[]{"Change picture", "Remove picture"}, (d, which) -> {
-                    if (which == 0) host.pickImage(g.key);
-                    else {
-                        ImagePicks.remove(ctx, g.key);
-                        CoverLoader.clear();
-                        refresh();
-                    }
-                }).show();
+        final List<String> opts = new ArrayList<>();
+        opts.add("Change picture");
+        opts.add("Remove picture");
+        if (g.playlist) { opts.add("Rename"); opts.add("Delete playlist"); }
+        new AlertDialog.Builder(ctx).setTitle(g.name).setItems(opts.toArray(new String[0]), (dl, w) -> {
+            String o = opts.get(w);
+            if (o.startsWith("Change")) host.pickImage(g.key);
+            else if (o.startsWith("Remove")) {
+                ImagePicks.remove(ctx, g.key);
+                CoverLoader.clear();
+                refresh();
+            } else if (o.equals("Rename")) Dialogs.rename(ctx, g, () -> refresh());
+            else Dialogs.confirmDelete(ctx, g, () -> refresh());
+        }).show();
+    }
+
+    View topTile(final MusicLibrary.Group g) {
+        LinearLayout t = new LinearLayout(ctx);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setBackground(UiUtil.rounded(UiUtil.CARD, d(6)));
+        UiUtil.clip(t, false, d(6));
+        FrameLayout box = new FrameLayout(ctx);
+        ImageView iv = UiUtil.cover(ctx);
+        box.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+        if (g.liked) {
+            iv.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF6D5BFF, 0xFF3EC6FF}));
+            TextView hrt = UiUtil.tv(ctx, "\u2665", 22, 0xFFFFFFFF, true);
+            hrt.setGravity(Gravity.CENTER);
+            box.addView(hrt, new FrameLayout.LayoutParams(-1, -1));
+        } else {
+            iv.setBackgroundColor(UiUtil.hashColor(g.name));
+            CoverLoader.load(iv, g.key, g.tracks.isEmpty() ? null : g.tracks.get(0), 150);
+        }
+        t.addView(box, new LayoutParams(d(52), d(52)));
+        TextView n = UiUtil.tv(ctx, g.name, 13, UiUtil.TEXT, true);
+        n.setPadding(d(10), 0, d(6), 0);
+        t.addView(n, new LayoutParams(0, -2, 1f));
+        t.setOnClickListener(x -> open(g));
+        t.setOnLongClickListener(x -> { groupMenu(g); return true; });
+        return t;
+    }
+
+    void refreshTop() {
+        topBox.removeAllViews();
+        boolean show = query.trim().isEmpty() && !MusicLibrary.all.isEmpty();
+        topBox.setVisibility(show ? VISIBLE : GONE);
+        if (!show) return;
+        List<MusicLibrary.Group> l = new ArrayList<>();
+        l.add(MusicLibrary.likedGroup());
+        l.addAll(Usage.top(7));
+        for (int i = 0; i < l.size(); i += 2) {
+            LinearLayout row = new LinearLayout(ctx);
+            for (int j = 0; j < 2; j++) {
+                LayoutParams lp = new LayoutParams(0, d(52), 1f);
+                lp.setMargins(d(4), d(4), d(4), d(4));
+                if (i + j < l.size()) row.addView(topTile(l.get(i + j)), lp);
+                else row.addView(new View(ctx), lp);
+            }
+            topBox.addView(row, new LayoutParams(-1, -2));
+        }
     }
 
     public void refresh() {
-        boolean inDetail = detail != null;
-        for (int i = 0; i < 3; i++) UiUtil.selectPill(chips[i], i == tab);
-        chipRow.setVisibility(inDetail ? GONE : VISIBLE);
-        controls.setVisibility(inDetail ? GONE : VISIBLE);
-        detailBar.setVisibility(inDetail ? VISIBLE : GONE);
+        refreshMain();
+        if (inDetail) detail.refresh();
+    }
+
+    void refreshMain() {
+        for (int i = 0; i < 4; i++) UiUtil.selectPill(chips[i], i == tab);
         sortBtn.setText("Sort: " + SORTS[sort]);
         gridBtn.setVisibility(tab == 0 ? INVISIBLE : VISIBLE);
         gridBtn.setText(grid ? "Grid" : "List");
+        refreshTop();
         String q = query.trim().toLowerCase();
-        List<Track> tl = null;
-        List<MusicLibrary.Group> gl = null;
-        if (inDetail) {
-            detailTitle.setText(detail.name);
-            tl = detail.liked ? MusicLibrary.likedTracks() : new ArrayList<>(detail.tracks);
-        } else if (tab == 0) {
-            tl = new ArrayList<>();
+        if (tab == 0) {
+            List<Track> tl = new ArrayList<>();
             for (Track t : MusicLibrary.all) {
                 if (q.isEmpty() || t.title.toLowerCase().contains(q) || t.artistRaw.toLowerCase().contains(q)) tl.add(t);
             }
             MusicLibrary.sortTracks(tl, sort);
+            songAdapter.items = tl;
+            if (shown != songAdapter) {
+                mainList.setAdapter(songAdapter);
+                shown = songAdapter;
+            }
+            songAdapter.notifyDataSetChanged();
+            empty.setText(MusicLibrary.all.isEmpty() ? msg : "No songs match");
+            empty.setVisibility(tl.isEmpty() ? VISIBLE : GONE);
         } else {
-            gl = new ArrayList<>();
-            for (MusicLibrary.Group g : (tab == 1 ? MusicLibrary.albums : MusicLibrary.artists)) {
+            List<MusicLibrary.Group> gl = new ArrayList<>();
+            List<MusicLibrary.Group> src = tab == 1 ? MusicLibrary.albums : tab == 2 ? MusicLibrary.artists : Playlists.list;
+            for (MusicLibrary.Group g : src) {
                 if (q.isEmpty() || g.name.toLowerCase().contains(q)) gl.add(g);
             }
             MusicLibrary.sortGroups(gl, sort);
-            if (q.isEmpty()) gl.add(0, MusicLibrary.likedGroup());
-        }
-        if (tl != null) {
-            songAdapter.items = tl;
-            songAdapter.notifyDataSetChanged();
-            songs.setVisibility(VISIBLE);
-            groupsView.setVisibility(GONE);
-            empty.setText(MusicLibrary.all.isEmpty() ? msg : "Nothing here yet");
-            empty.setVisibility(tl.isEmpty() ? VISIBLE : GONE);
-        } else {
-            SongAdapter.Groups ga = new SongAdapter.Groups(ctx, grid, tab == 2);
+            if (tab == 3 && q.isEmpty()) gl.add(0, MusicLibrary.likedGroup());
+            GroupAdapter ga = new GroupAdapter(ctx, grid, tab == 2, groupCb);
             ga.items = gl;
-            groupsView.setNumColumns(grid ? 3 : 1);
-            groupsView.setAdapter(ga);
-            groupsView.setVisibility(VISIBLE);
-            songs.setVisibility(GONE);
-            empty.setText(msg);
-            empty.setVisibility(MusicLibrary.all.isEmpty() ? VISIBLE : GONE);
+            mainList.setAdapter(ga);
+            shown = ga;
+            if (MusicLibrary.all.isEmpty()) {
+                empty.setText(msg);
+                empty.setVisibility(VISIBLE);
+            } else if (tab == 3 && Playlists.list.isEmpty() && q.isEmpty()) {
+                empty.setText("No playlists yet. Tap + New to make one.");
+                empty.setVisibility(VISIBLE);
+            } else {
+                empty.setVisibility(GONE);
+            }
         }
     }
 }
