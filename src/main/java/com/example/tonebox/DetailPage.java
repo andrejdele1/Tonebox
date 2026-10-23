@@ -1,0 +1,244 @@
+package com.example.tonebox;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.drawable.GradientDrawable;
+import android.util.DisplayMetrics;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.*;
+import java.util.*;
+
+public class DetailPage extends FrameLayout {
+    Context ctx;
+    LibraryScreen.Host host;
+    Runnable onBack, onChanged, listener;
+    ListView list;
+    SongAdapter adapter;
+    LinearLayout header;
+    ImageView pic;
+    TextView heart, title, sub, note, addBtn, editBtn, nameBtn, picBtn;
+    MusicLibrary.Group g;
+    int sortMode = 0, token = 0;
+    boolean editing;
+
+    int d(float v) { return UiUtil.dp(ctx, v); }
+
+    TextView pillIn(LinearLayout bar, String s) {
+        TextView t = UiUtil.pill(ctx, s);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.rightMargin = d(8);
+        bar.addView(t, lp);
+        return t;
+    }
+
+    public DetailPage(Context c, LibraryScreen.Host host, Runnable onBack, Runnable onChanged) {
+        super(c);
+        this.ctx = c;
+        this.host = host;
+        this.onBack = onBack;
+        this.onChanged = onChanged;
+        DisplayMetrics dm = c.getResources().getDisplayMetrics();
+        int size = (int) (dm.widthPixels * 0.62f);
+
+        header = new LinearLayout(c);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setGravity(Gravity.CENTER_HORIZONTAL);
+        header.setPadding(0, d(64), 0, d(8));
+        FrameLayout box = new FrameLayout(c);
+        pic = UiUtil.cover(c);
+        box.addView(pic, new FrameLayout.LayoutParams(-1, -1));
+        heart = UiUtil.tv(c, "\u2665", 64, 0xFFFFFFFF, true);
+        heart.setGravity(Gravity.CENTER);
+        box.addView(heart, new FrameLayout.LayoutParams(-1, -1));
+        UiUtil.clip(box, false, d(10));
+        header.addView(box, new LinearLayout.LayoutParams(size, size));
+
+        LinearLayout info = new LinearLayout(c);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setPadding(d(20), d(16), d(20), 0);
+        title = UiUtil.tv(c, "", 26, UiUtil.TEXT, true);
+        sub = UiUtil.tv(c, "", 13, UiUtil.SUB, false);
+        info.addView(title);
+        info.addView(sub);
+        header.addView(info, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout act = new LinearLayout(c);
+        act.setGravity(Gravity.CENTER_VERTICAL);
+        act.setPadding(d(20), d(12), d(20), d(4));
+        TextView shuf = UiUtil.pill(c, "Shuffle");
+        shuf.setOnClickListener(x -> PlayerState.startShuffled(ctx, adapter.items, g.key));
+        act.addView(shuf);
+        act.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
+        ImageButton play = UiUtil.icon(c, android.R.drawable.ic_media_play, 64);
+        play.setBackground(UiUtil.rounded(UiUtil.ACCENT, d(32)));
+        play.setColorFilter(0xFF101010);
+        play.setOnClickListener(x -> PlayerState.start(ctx, adapter.items, 0, g.key));
+        act.addView(play, new LinearLayout.LayoutParams(d(64), d(64)));
+        header.addView(act, new LinearLayout.LayoutParams(-1, -2));
+
+        HorizontalScrollView hs = new HorizontalScrollView(c);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout bar = new LinearLayout(c);
+        bar.setPadding(d(16), d(8), d(16), d(8));
+        addBtn = pillIn(bar, "Add");
+        editBtn = pillIn(bar, "Edit");
+        nameBtn = pillIn(bar, "Name & details");
+        picBtn = pillIn(bar, "Picture");
+        TextView sortBtn = pillIn(bar, "Sort");
+        hs.addView(bar);
+        header.addView(hs, new LinearLayout.LayoutParams(-1, -2));
+        addBtn.setOnClickListener(x -> Dialogs.pickSongs(ctx, g, () -> refresh()));
+        editBtn.setOnClickListener(x -> { editing = !editing; refresh(); });
+        nameBtn.setOnClickListener(x -> details());
+        picBtn.setOnClickListener(x -> picture());
+        sortBtn.setOnClickListener(x -> sortDialog());
+
+        note = UiUtil.tv(c, "", 14, UiUtil.SUB, false);
+        note.setSingleLine(false);
+        note.setPadding(d(20), d(16), d(20), 0);
+        header.addView(note, new LinearLayout.LayoutParams(-1, -2));
+
+        list = new ListView(c);
+        list.setDivider(null);
+        list.setSelector(android.R.color.transparent);
+        list.addHeaderView(header, null, false);
+        adapter = new SongAdapter(c);
+        adapter.actions = new SongAdapter.Actions() {
+            public void pickImage(String key) { DetailPage.this.host.pickImage(key); }
+            public void refreshAll() {
+                refresh();
+                DetailPage.this.onChanged.run();
+            }
+        };
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((a, v, pos, id) -> {
+            int i = pos - list.getHeaderViewsCount();
+            if (i >= 0 && i < adapter.items.size()) PlayerState.start(ctx, adapter.items, i, g.key);
+        });
+        list.setOnItemLongClickListener((a, v, pos, id) -> {
+            int i = pos - list.getHeaderViewsCount();
+            if (i >= 0 && i < adapter.items.size() && !editing) adapter.menu(v, adapter.items.get(i));
+            return true;
+        });
+        addView(list, new FrameLayout.LayoutParams(-1, -1));
+
+        TextView back = UiUtil.tv(c, "\u2190", 22, UiUtil.TEXT, true);
+        back.setGravity(Gravity.CENTER);
+        back.setBackground(UiUtil.rounded(0x88000000, d(22)));
+        back.setOnClickListener(x -> DetailPage.this.onBack.run());
+        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(d(44), d(44));
+        bl.setMargins(d(12), d(12), 0, 0);
+        addView(back, bl);
+
+        listener = () -> adapter.notifyDataSetChanged();
+    }
+
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        PlayerState.listeners.add(listener);
+    }
+
+    protected void onDetachedFromWindow() {
+        PlayerState.listeners.remove(listener);
+        super.onDetachedFromWindow();
+    }
+
+    public void show(MusicLibrary.Group group) {
+        g = group;
+        sortMode = 0;
+        editing = false;
+        refresh();
+        list.setSelection(0);
+    }
+
+    static String dur(long ms) {
+        long m = ms / 60000;
+        if (m >= 60) return (m / 60) + " hr " + (m % 60) + " min";
+        return m + " min";
+    }
+
+    public void refresh() {
+        if (g == null) return;
+        List<Track> l = g.liked ? MusicLibrary.likedTracks() : new ArrayList<>(g.tracks);
+        if (sortMode == 1) MusicLibrary.sortTracks(l, 1);
+        else if (sortMode == 2) MusicLibrary.sortTracks(l, 2);
+        adapter.items = l;
+        adapter.removeFrom = editing && g.playlist ? g : null;
+        adapter.notifyDataSetChanged();
+        title.setText(g.name);
+        long total = 0;
+        for (Track t : l) total += t.durationMs;
+        sub.setText(l.size() + (l.size() == 1 ? " song" : " songs") + " \u2022 " + dur(total));
+        addBtn.setVisibility(g.playlist ? VISIBLE : GONE);
+        editBtn.setVisibility(g.playlist ? VISIBLE : GONE);
+        nameBtn.setVisibility(g.playlist ? VISIBLE : GONE);
+        picBtn.setVisibility(g.playlist || g.liked ? GONE : VISIBLE);
+        editBtn.setText(editing ? "Done" : "Edit");
+        note.setText(l.isEmpty() ? (g.playlist ? "This playlist is empty. Tap Add to put songs in it." : "Nothing here yet.") : "");
+        note.setVisibility(l.isEmpty() ? VISIBLE : GONE);
+        heart.setVisibility(g.liked ? VISIBLE : GONE);
+        Track first = g.tracks.isEmpty() ? null : g.tracks.get(0);
+        if (g.liked) {
+            pic.setTag(null);
+            pic.setImageDrawable(null);
+            pic.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF6D5BFF, 0xFF3EC6FF}));
+        } else {
+            pic.setBackgroundColor(UiUtil.hashColor(g.name));
+            CoverLoader.load(pic, g.key, first, 700);
+        }
+        colorize(first);
+    }
+
+    void colorize(final Track first) {
+        final int my = ++token;
+        if (g.liked) {
+            header.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF4B3FD0, UiUtil.BG}));
+            return;
+        }
+        final String key = g.key;
+        CoverLoader.pool.execute(() -> {
+            Bitmap b = CoverLoader.get(key, first, 300);
+            final int col = CoverLoader.dominant(b);
+            CoverLoader.main.post(() -> {
+                if (token == my) header.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{col, UiUtil.BG}));
+            });
+        });
+    }
+
+    void details() {
+        new AlertDialog.Builder(ctx).setTitle(g.name)
+                .setItems(new String[]{"Rename", "Change picture", "Remove picture", "Delete playlist"}, (dl, w) -> {
+                    if (w == 0) Dialogs.rename(ctx, g, () -> { refresh(); onChanged.run(); });
+                    else if (w == 1) host.pickImage(g.key);
+                    else if (w == 2) {
+                        ImagePicks.remove(ctx, g.key);
+                        CoverLoader.clear();
+                        refresh();
+                        onChanged.run();
+                    } else Dialogs.confirmDelete(ctx, g, () -> { onChanged.run(); onBack.run(); });
+                }).show();
+    }
+
+    void picture() {
+        new AlertDialog.Builder(ctx).setTitle(g.name)
+                .setItems(new String[]{"Change picture", "Remove picture"}, (dl, w) -> {
+                    if (w == 0) host.pickImage(g.key);
+                    else {
+                        ImagePicks.remove(ctx, g.key);
+                        CoverLoader.clear();
+                        refresh();
+                        onChanged.run();
+                    }
+                }).show();
+    }
+
+    void sortDialog() {
+        new AlertDialog.Builder(ctx).setTitle("Sort")
+                .setItems(new String[]{"Default order", "A\u2013Z", "Recently added"}, (dl, w) -> {
+                    sortMode = w;
+                    refresh();
+                }).show();
+    }
+}
