@@ -27,6 +27,12 @@ public class PlayerService extends Service {
     Virtualizer virt;
     final Handler handler = new Handler(Looper.getMainLooper());
     final Runnable sleepRun = () -> { PlayerState.sleepAt = 0; pause(); };
+    final Runnable ticker = new Runnable() {
+        public void run() {
+            PlayLog.tick(PlayerState.playing);
+            handler.postDelayed(this, 1000);
+        }
+    };
 
     final AudioAttributes attrs = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -55,6 +61,7 @@ public class PlayerService extends Service {
         super.onCreate();
         inst = this;
         CoverLoader.init(this);
+        PlayLog.init(this);
         am = (AudioManager) getSystemService(AUDIO_SERVICE);
         nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         nm.createNotificationChannel(new NotificationChannel(CH, "Playback", NotificationManager.IMPORTANCE_LOW));
@@ -69,6 +76,7 @@ public class PlayerService extends Service {
         });
         session.setActive(true);
         registerReceiver(noisy, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        handler.postDelayed(ticker, 1000);
     }
 
     public int onStartCommand(Intent i, int flags, int id) {
@@ -88,6 +96,8 @@ public class PlayerService extends Service {
     public void onDestroy() {
         inst = null;
         handler.removeCallbacks(sleepRun);
+        handler.removeCallbacks(ticker);
+        PlayLog.flush();
         PlayerState.sleepAt = 0;
         PlayerState.sleepAfterSong = false;
         release();
@@ -166,7 +176,7 @@ public class PlayerService extends Service {
         PlayerState.playing = false;
         mp.prepareAsync();
         MusicLibrary.played(t);
-        Usage.play(t, PlayerState.sourceKey);
+        PlayLog.start(t);
         afterChange();
         CoverLoader.pool.execute(() -> {
             final Bitmap b = CoverLoader.get(CoverLoader.albumKey(t), t, 512);
@@ -235,6 +245,7 @@ public class PlayerService extends Service {
     void afterChange() {
         updateSession();
         updateNotif();
+        if (!PlayerState.playing) PlayLog.flush();
         PlayerState.notifyChanged();
     }
 
@@ -283,4 +294,4 @@ public class PlayerService extends Service {
         PendingIntent pi = PendingIntent.getService(this, a.hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Action.Builder(Icon.createWithResource(this, ic), label, pi).build();
     }
-            }
+}
