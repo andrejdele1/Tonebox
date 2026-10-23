@@ -18,6 +18,7 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
     LibraryScreen lib;
     MiniPlayerView mini;
     NowPlayingScreen now;
+    StatsScreen stats;
     String pickKey;
 
     protected void onCreate(Bundle b) {
@@ -25,6 +26,7 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
         MusicLibrary.sp = getSharedPreferences("tonebox", 0);
         PlayerState.loadFx(MusicLibrary.sp);
         CoverLoader.init(this);
+        PlayLog.init(this);
         getWindow().setStatusBarColor(UiUtil.BG);
         getWindow().setNavigationBarColor(UiUtil.BG);
         FrameLayout root = new FrameLayout(this);
@@ -39,6 +41,9 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
         now = new NowPlayingScreen(this, () -> lib.refresh(), this);
         now.setVisibility(View.GONE);
         root.addView(now, new FrameLayout.LayoutParams(-1, -1));
+        stats = new StatsScreen(this);
+        stats.setVisibility(View.GONE);
+        root.addView(stats, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         startUp();
     }
@@ -71,6 +76,8 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
     void loadLibrary() {
         new Thread(() -> {
             MusicLibrary.load(getApplicationContext());
+            PlayLog.init(getApplicationContext());
+            PlayLog.load();
             runOnUiThread(() -> {
                 if (MusicLibrary.all.isEmpty()) lib.setMessage("No music found on this phone.");
                 else lib.refresh();
@@ -86,6 +93,10 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
                 .setMessage("Music keeps playing when you close the app. To stop Honor from killing it, open App info > Battery and set it to Unrestricted. If you see auto-launch or background activity, allow those too.")
                 .setPositiveButton("Open app settings", (d, w) -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
                 .setNegativeButton("Later", null).show();
+    }
+
+    public void openStats() {
+        stats.open();
     }
 
     public void pickImage(String key) {
@@ -107,7 +118,8 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
     }
 
     public void onBackPressed() {
-        if (now.isOpen()) now.close();
+        if (stats.getVisibility() == View.VISIBLE) stats.onBack();
+        else if (now.isOpen()) now.close();
         else if (!lib.onBack()) super.onBackPressed();
     }
 }
