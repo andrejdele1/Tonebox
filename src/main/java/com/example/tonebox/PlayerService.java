@@ -5,11 +5,13 @@ import android.content.*;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Icon;
 import android.media.*;
+import android.media.audiofx.Virtualizer;
 import android.media.session.*;
 import android.os.*;
 
 public class PlayerService extends Service {
-    public static final String A_PLAY = "tb.play", A_TOGGLE = "tb.toggle", A_NEXT = "tb.next", A_PREV = "tb.prev";
+    public static final String A_PLAY = "tb.play", A_TOGGLE = "tb.toggle", A_NEXT = "tb.next",
+            A_PREV = "tb.prev", A_SLEEP = "tb.sleep";
     static final String CH = "tonebox";
     static final int NID = 7;
     public static PlayerService inst;
@@ -22,6 +24,9 @@ public class PlayerService extends Service {
     AudioFocusRequest focus;
     NotificationManager nm;
     Bitmap art;
+    Virtualizer virt;
+    final Handler handler = new Handler(Looper.getMainLooper());
+    final Runnable sleepRun = () -> { PlayerState.sleepAt = 0; pause(); };
 
     final AudioAttributes attrs = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -49,6 +54,7 @@ public class PlayerService extends Service {
     public void onCreate() {
         super.onCreate();
         inst = this;
+        CoverLoader.init(this);
         am = (AudioManager) getSystemService(AUDIO_SERVICE);
         nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         nm.createNotificationChannel(new NotificationChannel(CH, "Playback", NotificationManager.IMPORTANCE_LOW));
@@ -73,6 +79,7 @@ public class PlayerService extends Service {
         else if (A_TOGGLE.equals(a)) { if (PlayerState.playing) pause(); else resume(); }
         else if (A_NEXT.equals(a)) skip(true);
         else if (A_PREV.equals(a)) skip(false);
+        else if (A_SLEEP.equals(a)) setSleep(i.getIntExtra("min", 0));
         return START_NOT_STICKY;
     }
 
@@ -80,6 +87,9 @@ public class PlayerService extends Service {
 
     public void onDestroy() {
         inst = null;
+        handler.removeCallbacks(sleepRun);
+        PlayerState.sleepAt = 0;
+        PlayerState.sleepAfterSong = false;
         release();
         PlayerState.playing = false;
         try { unregisterReceiver(noisy); } catch (Exception e) { }
@@ -89,8 +99,36 @@ public class PlayerService extends Service {
     }
 
     void release() {
+        if (virt != null) { try { virt.release(); } catch (Exception e) { } virt = null; }
         if (mp != null) { try { mp.release(); } catch (Exception e) { } mp = null; }
         prepared = false;
+    }
+
+    public void applyFx() {
+        try {
+            if (!PlayerState.virtOn || mp == null) {
+                if (virt != null) { virt.release(); virt = null; }
+                return;
+            }
+            if (virt == null) virt = new Virtualizer(0, mp.getAudioSessionId());
+            virt.setStrength((short) PlayerState.virtStrength);
+            virt.setEnabled(true);
+        } catch (Throwable e) {
+            virt = null;
+        }
+    }
+
+    void setSleep(int min) {
+        handler.removeCallbacks(sleepRun);
+        PlayerState.sleepAt = 0;
+        PlayerState.sleepAfterSong = false;
+        if (min > 0) {
+            PlayerState.sleepAt = SystemClock.elapsedRealtime() + min * 60000L;
+            handler.postDelayed(sleepRun, min * 60000L);
+        } else if (min < 0) {
+            PlayerState.sleepAfterSong = true;
+        }
+        PlayerState.notifyChanged();
     }
 
     boolean getFocus() {
@@ -109,6 +147,7 @@ public class PlayerService extends Service {
         mp = new MediaPlayer();
         mp.setAudioAttributes(attrs);
         mp.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
+        applyFx();
         try {
             mp.setDataSource(this, t.uri);
         } catch (Exception e) {
@@ -127,6 +166,7 @@ public class PlayerService extends Service {
         PlayerState.playing = false;
         mp.prepareAsync();
         MusicLibrary.played(t);
+        Usage.play(t, PlayerState.sourceKey);
         afterChange();
         CoverLoader.pool.execute(() -> {
             final Bitmap b = CoverLoader.get(CoverLoader.albumKey(t), t, 512);
@@ -143,6 +183,12 @@ public class PlayerService extends Service {
     }
 
     void onDone() {
+        if (PlayerState.sleepAfterSong) {
+            PlayerState.sleepAfterSong = false;
+            PlayerState.playing = false;
+            afterChange();
+            return;
+        }
         if (PlayerState.repeat == 2 && mp != null) { mp.seekTo(0); mp.start(); return; }
         if (PlayerState.next()) playCurrent();
         else { PlayerState.playing = false; afterChange(); }
@@ -237,4 +283,4 @@ public class PlayerService extends Service {
         PendingIntent pi = PendingIntent.getService(this, a.hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Action.Builder(Icon.createWithResource(this, ic), label, pi).build();
     }
-}
+            }
