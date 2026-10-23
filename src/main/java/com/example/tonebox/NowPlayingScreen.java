@@ -1,5 +1,6 @@
 package com.example.tonebox;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -12,8 +13,9 @@ import android.widget.*;
 public class NowPlayingScreen extends FrameLayout {
     final Context ctx;
     final Runnable onLike;
+    final LibraryScreen.Host host;
     ImageView cover;
-    TextView title, artist, cur, tot, heart, shuffleB, repeatB;
+    TextView title, artist, cur, tot, heart, shuffleB, repeatB, sleepB, soundB;
     SeekBar seek;
     ImageButton play;
     boolean dragging;
@@ -23,15 +25,16 @@ public class NowPlayingScreen extends FrameLayout {
         public void run() { update(); postDelayed(this, 500); }
     };
 
-    public NowPlayingScreen(Context c, Runnable onLike) {
+    public NowPlayingScreen(Context c, Runnable onLike, LibraryScreen.Host host) {
         super(c);
         ctx = c;
         this.onLike = onLike;
+        this.host = host;
         setBackgroundColor(UiUtil.BG);
         setClickable(true);
         DisplayMetrics dm = c.getResources().getDisplayMetrics();
         int p = UiUtil.dp(c, 24);
-        int size = Math.min(dm.widthPixels - 2 * p, (int) (dm.heightPixels * 0.42f));
+        int size = Math.min(dm.widthPixels - 2 * p, (int) (dm.heightPixels * 0.40f));
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(p, UiUtil.dp(c, 12), p, UiUtil.dp(c, 16));
@@ -48,6 +51,21 @@ public class NowPlayingScreen extends FrameLayout {
         col.addView(spacer(c, 1f));
         cover = UiUtil.cover(c);
         UiUtil.clip(cover, false, UiUtil.dp(c, 16));
+        cover.setOnLongClickListener(x -> {
+            final Track t = PlayerState.current();
+            if (t == null) return true;
+            new AlertDialog.Builder(ctx).setTitle(t.title)
+                    .setItems(new String[]{"Change picture", "Remove picture"}, (d, w) -> {
+                        String k = CoverLoader.songKey(t);
+                        if (w == 0) this.host.pickImage(k);
+                        else {
+                            ImagePicks.remove(ctx, k);
+                            CoverLoader.clear();
+                            reset();
+                        }
+                    }).show();
+            return true;
+        });
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(size, size);
         cl.gravity = Gravity.CENTER_HORIZONTAL;
         col.addView(cover, cl);
@@ -122,6 +140,20 @@ public class NowPlayingScreen extends FrameLayout {
         ll.topMargin = UiUtil.dp(c, 12);
         col.addView(ctl, ll);
 
+        LinearLayout ex = new LinearLayout(c);
+        ex.setGravity(Gravity.CENTER_VERTICAL);
+        sleepB = UiUtil.tv(c, "Sleep timer", 14, UiUtil.SUB, true);
+        sleepB.setGravity(Gravity.CENTER);
+        sleepB.setPadding(0, UiUtil.dp(c, 12), 0, UiUtil.dp(c, 6));
+        sleepB.setOnClickListener(x -> SoundPanel.sleep(ctx));
+        soundB = UiUtil.tv(c, "Sound", 14, UiUtil.SUB, true);
+        soundB.setGravity(Gravity.CENTER);
+        soundB.setPadding(0, UiUtil.dp(c, 12), 0, UiUtil.dp(c, 6));
+        soundB.setOnClickListener(x -> SoundPanel.sound(ctx));
+        ex.addView(sleepB, new LinearLayout.LayoutParams(0, -2, 1f));
+        ex.addView(soundB, new LinearLayout.LayoutParams(0, -2, 1f));
+        col.addView(ex, new LinearLayout.LayoutParams(-1, -2));
+
         addView(col, new FrameLayout.LayoutParams(-1, -1));
     }
 
@@ -178,9 +210,13 @@ public class NowPlayingScreen extends FrameLayout {
     }
 
     void update() {
+        String sl = SoundPanel.sleepLabel();
+        sleepB.setText(sl == null ? "Sleep timer" : sl);
+        sleepB.setTextColor(sl == null ? UiUtil.SUB : UiUtil.ACCENT);
+        soundB.setTextColor(PlayerState.virtOn ? UiUtil.ACCENT : UiUtil.SUB);
         if (dragging || PlayerState.current() == null) return;
         int pos = PlayerState.position();
         seek.setProgress(pos);
         cur.setText(UiUtil.time(pos));
     }
-}
+                              }
