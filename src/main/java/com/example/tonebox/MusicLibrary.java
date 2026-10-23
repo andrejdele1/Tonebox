@@ -11,7 +11,8 @@ import java.util.*;
 public class MusicLibrary {
     public static class Group {
         public String name, sub, key;
-        public boolean liked;
+        public boolean liked, playlist;
+        public long plId;
         public List<Track> tracks = new ArrayList<>();
         public int recent = Integer.MAX_VALUE;
         public long added;
@@ -20,6 +21,7 @@ public class MusicLibrary {
     public static List<Track> all = new ArrayList<>();
     public static List<Group> albums = new ArrayList<>();
     public static List<Group> artists = new ArrayList<>();
+    public static Map<Long, Track> byId = new HashMap<>();
     static final Set<Long> liked = new HashSet<>();
     static final List<Long> recent = new ArrayList<>();
     static SharedPreferences sp;
@@ -107,9 +109,14 @@ public class MusicLibrary {
             Collections.sort(r.tracks, (x, y) -> x.title.compareToIgnoreCase(y.title));
             r.sub = "Artist \u2022 " + r.tracks.size() + " songs";
         }
+        Map<Long, Track> idm = new HashMap<>();
+        for (Track t : list) idm.put(t.id, t);
+        byId = idm;
         all = list;
         albums = new ArrayList<>(am.values());
         artists = new ArrayList<>(rm.values());
+        Usage.load(sp);
+        Playlists.load();
         rank();
     }
 
@@ -122,6 +129,7 @@ public class MusicLibrary {
         }
         for (Group g : albums) calc(g);
         for (Group g : artists) calc(g);
+        for (Group g : Playlists.list) calc(g);
     }
 
     static void calc(Group g) {
@@ -151,6 +159,7 @@ public class MusicLibrary {
         Group g = new Group();
         g.liked = true;
         g.name = "Liked Songs";
+        g.key = "liked";
         g.tracks = likedTracks();
         g.sub = "Playlist \u2022 " + g.tracks.size() + " songs";
         return g;
