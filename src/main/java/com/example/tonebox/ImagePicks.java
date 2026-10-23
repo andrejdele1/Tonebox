@@ -13,6 +13,10 @@ public class ImagePicks {
         return new File(new File(c.getFilesDir(), "pics"), Integer.toHexString(key.hashCode()) + ".jpg");
     }
 
+    public static boolean has(Context c, String key) {
+        return file(c, key).exists();
+    }
+
     public static void remove(Context c, String key) {
         file(c, key).delete();
     }
