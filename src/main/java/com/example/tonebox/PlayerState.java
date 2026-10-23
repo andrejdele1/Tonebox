@@ -2,12 +2,18 @@ package com.example.tonebox;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import java.util.*;
 
 public class PlayerState {
     public static List<Track> original = new ArrayList<>(), queue = new ArrayList<>();
     public static int index = -1, repeat = 0; // repeat: 0 off, 1 all, 2 one
     public static boolean shuffle = false, playing = false;
+    public static String sourceKey;
+    public static long sleepAt = 0;
+    public static boolean sleepAfterSong = false;
+    public static boolean virtOn = false;
+    public static int virtStrength = 700;
     public static final List<Runnable> listeners = new ArrayList<>();
 
     public static Track current() {
@@ -36,15 +42,20 @@ public class PlayerState {
     }
 
     public static void start(Context c, List<Track> list, int pos) {
+        start(c, list, pos, null);
+    }
+
+    public static void start(Context c, List<Track> list, int pos, String source) {
         if (list.isEmpty()) return;
+        sourceKey = source;
         setQueue(list, pos);
         cmd(c, PlayerService.A_PLAY);
     }
 
-    public static void startShuffled(Context c, List<Track> list) {
+    public static void startShuffled(Context c, List<Track> list, String source) {
         if (list.isEmpty()) return;
         shuffle = true;
-        start(c, list, new Random().nextInt(list.size()));
+        start(c, list, new Random().nextInt(list.size()), source);
     }
 
     public static void toggleShuffle() {
@@ -99,5 +110,24 @@ public class PlayerState {
         Intent i = new Intent(c, PlayerService.class).setAction(action);
         if (PlayerService.A_PLAY.equals(action)) c.startForegroundService(i);
         else c.startService(i);
+    }
+
+    // minutes: 0 = off, -1 = end of this song
+    public static void setSleep(Context c, int minutes) {
+        c.startService(new Intent(c, PlayerService.class).setAction(PlayerService.A_SLEEP).putExtra("min", minutes));
+    }
+
+    public static void loadFx(SharedPreferences sp) {
+        virtOn = sp.getBoolean("virt_on", false);
+        virtStrength = sp.getInt("virt_str", 700);
+    }
+
+    public static void setFx(boolean on, int strength) {
+        virtOn = on;
+        virtStrength = strength;
+        if (MusicLibrary.sp != null) {
+            MusicLibrary.sp.edit().putBoolean("virt_on", on).putInt("virt_str", strength).apply();
+        }
+        if (PlayerService.inst != null) PlayerService.inst.applyFx();
     }
 }
