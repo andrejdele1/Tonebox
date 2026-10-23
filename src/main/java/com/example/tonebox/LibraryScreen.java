@@ -12,7 +12,10 @@ import android.widget.*;
 import java.util.*;
 
 public class LibraryScreen extends LinearLayout {
-    public interface Host { void pickImage(String key); }
+    public interface Host {
+        void pickImage(String key);
+        void openStats();
+    }
 
     static final String[] SORTS = {"Recents", "A\u2013Z", "Recently added"};
     final Host host;
@@ -45,6 +48,11 @@ public class LibraryScreen extends LinearLayout {
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(p, d(12), p, d(4));
         top.addView(UiUtil.tv(c, "Your Library", 24, UiUtil.TEXT, true), new LayoutParams(0, -2, 1f));
+        TextView stats = UiUtil.pill(c, "Stats");
+        stats.setOnClickListener(x -> host.openStats());
+        LayoutParams sl = new LayoutParams(-2, -2);
+        sl.rightMargin = d(8);
+        top.addView(stats, sl);
         TextView plus = UiUtil.pill(c, "+ New");
         plus.setOnClickListener(x -> Dialogs.newPlaylist(ctx, null, () -> { tab = 3; refresh(); }));
         LayoutParams pl = new LayoutParams(-2, -2);
