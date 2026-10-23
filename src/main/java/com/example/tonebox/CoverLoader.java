@@ -87,7 +87,10 @@ public class CoverLoader {
         } catch (Throwable e) {
             return null;
         } finally {
-            r.release();
+            try {
+                r.release();
+            } catch (Exception e) {
+            }
         }
     }
 
