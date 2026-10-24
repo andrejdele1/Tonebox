@@ -13,8 +13,11 @@ import java.util.*;
 public class LibraryScreen extends LinearLayout {
     public interface Host {
         void pickImage(String key);
+        void pickForSongs();
         void openStats();
         void openStyle();
+        void backup();
+        void restore();
     }
 
     static final String[] SORTS = {"Recents", "A\u2013Z", "Recently added"};
@@ -106,6 +109,10 @@ public class LibraryScreen extends LinearLayout {
         sortBtn.setPadding(0, d(8), d(8), d(8));
         sortBtn.setOnClickListener(x -> { sort = (sort + 1) % 3; refreshMain(); });
         ctl.addView(sortBtn, new LayoutParams(0, -2, 1f));
+        TextView tools = UiUtil.tv(c, "Tools", 14, UiUtil.ACCENT, true);
+        tools.setPadding(d(8), d(8), d(12), d(8));
+        tools.setOnClickListener(x -> Tools.open(ctx, host, () -> refresh()));
+        ctl.addView(tools);
         gridBtn = UiUtil.tv(c, "", 14, UiUtil.SUB, true);
         gridBtn.setPadding(d(8), d(8), 0, d(8));
         gridBtn.setOnClickListener(x -> { grid = !grid; refreshMain(); });
@@ -317,4 +324,4 @@ public class LibraryScreen extends LinearLayout {
             }
         }
     }
-}
+                                          }
