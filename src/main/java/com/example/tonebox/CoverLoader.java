@@ -40,6 +40,18 @@ public class CoverLoader {
         return ck + "|" + (t == null ? 0 : t.id) + "|" + px;
     }
 
+    static String label(String ck, Track t) {
+        if (ck != null) {
+            if (ck.startsWith("album:") || ck.startsWith("artist:")) return ck.substring(ck.indexOf(':') + 1);
+            if (ck.startsWith("pl:")) {
+                for (MusicLibrary.Group g : Playlists.list) {
+                    if (ck.equals(g.key)) return g.name;
+                }
+            }
+        }
+        return t == null ? "?" : t.album;
+    }
+
     static int sample(int w, int h, int px) {
         int s = 1;
         if (w <= 0 || h <= 0) return 1;
@@ -99,7 +111,7 @@ public class CoverLoader {
         iv.setTag(k);
         Bitmap b = cache.get(k);
         if (b != null) { iv.setImageBitmap(b); return; }
-        iv.setImageDrawable(null);
+        iv.setImageDrawable(Covers.gen(label(ck, t)));
         pool.execute(new Runnable() {
             public void run() {
                 final Bitmap bb = get(ck, t, px);
@@ -113,7 +125,11 @@ public class CoverLoader {
     }
 
     public static int dominant(Bitmap b) {
-        if (b == null) return 0xFF2A2A33;
+        return dominant(b, null);
+    }
+
+    public static int dominant(Bitmap b, String seed) {
+        if (b == null) return Covers.color(seed);
         Bitmap s = Bitmap.createScaledBitmap(b, 12, 12, true);
         long r = 0, g = 0, bl = 0;
         for (int x = 0; x < 12; x++) {
