@@ -1,6 +1,5 @@
 package com.example.tonebox;
 
-import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
@@ -15,6 +14,7 @@ public class LibraryScreen extends LinearLayout {
     public interface Host {
         void pickImage(String key);
         void openStats();
+        void openStyle();
     }
 
     static final String[] SORTS = {"Recents", "A\u2013Z", "Recently added"};
@@ -37,6 +37,12 @@ public class LibraryScreen extends LinearLayout {
 
     int d(float v) { return UiUtil.dp(ctx, v); }
 
+    ImageButton tb(int type, View.OnClickListener l) {
+        ImageButton b = Icons.button(ctx, type, 44, UiUtil.TEXT);
+        b.setOnClickListener(l);
+        return b;
+    }
+
     public LibraryScreen(Context c, Host h) {
         super(c);
         ctx = c;
@@ -46,21 +52,12 @@ public class LibraryScreen extends LinearLayout {
 
         LinearLayout top = new LinearLayout(c);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(p, d(12), p, d(4));
+        top.setPadding(p, d(10), d(8), d(2));
         top.addView(UiUtil.tv(c, "Your Library", 24, UiUtil.TEXT, true), new LayoutParams(0, -2, 1f));
-        TextView stats = UiUtil.pill(c, "Stats");
-        stats.setOnClickListener(x -> host.openStats());
-        LayoutParams sl = new LayoutParams(-2, -2);
-        sl.rightMargin = d(8);
-        top.addView(stats, sl);
-        TextView plus = UiUtil.pill(c, "+ New");
-        plus.setOnClickListener(x -> Dialogs.newPlaylist(ctx, null, () -> { tab = 3; refresh(); }));
-        LayoutParams pl = new LayoutParams(-2, -2);
-        pl.rightMargin = d(8);
-        top.addView(plus, pl);
-        TextView sb = UiUtil.pill(c, "Search");
-        sb.setOnClickListener(x -> toggleSearch());
-        top.addView(sb);
+        top.addView(tb(Icons.STATS, x -> host.openStats()), new LayoutParams(d(44), d(44)));
+        top.addView(tb(Icons.PLUS, x -> Dialogs.newPlaylist(ctx, null, () -> { tab = 3; refresh(); })), new LayoutParams(d(44), d(44)));
+        top.addView(tb(Icons.SEARCH, x -> toggleSearch()), new LayoutParams(d(44), d(44)));
+        top.addView(tb(Icons.PALETTE, x -> host.openStyle()), new LayoutParams(d(44), d(44)));
         topRow = top;
         addView(top, new LayoutParams(-1, -2));
 
@@ -210,20 +207,18 @@ public class LibraryScreen extends LinearLayout {
 
     void groupMenu(final MusicLibrary.Group g) {
         if (g.liked) return;
-        final List<String> opts = new ArrayList<>();
-        opts.add("Change picture");
-        opts.add("Remove picture");
-        if (g.playlist) { opts.add("Rename"); opts.add("Delete playlist"); }
-        new AlertDialog.Builder(ctx).setTitle(g.name).setItems(opts.toArray(new String[0]), (dl, w) -> {
-            String o = opts.get(w);
-            if (o.startsWith("Change")) host.pickImage(g.key);
-            else if (o.startsWith("Remove")) {
-                ImagePicks.remove(ctx, g.key);
-                CoverLoader.clear();
-                refresh();
-            } else if (o.equals("Rename")) Dialogs.rename(ctx, g, () -> refresh());
-            else Dialogs.confirmDelete(ctx, g, () -> refresh());
-        }).show();
+        List<Sheet.Opt> o = new ArrayList<>();
+        o.add(new Sheet.Opt("Change picture", () -> host.pickImage(g.key)).icon(Icons.PALETTE));
+        o.add(new Sheet.Opt("Remove picture", () -> {
+            ImagePicks.remove(ctx, g.key);
+            CoverLoader.clear();
+            refresh();
+        }).icon(Icons.CLOSE));
+        if (g.playlist) {
+            o.add(new Sheet.Opt("Rename", () -> Dialogs.rename(ctx, g, () -> refresh())));
+            o.add(new Sheet.Opt("Delete playlist", () -> Dialogs.confirmDelete(ctx, g, () -> refresh())).red());
+        }
+        Sheet.menu(ctx, g.name, o.toArray(new Sheet.Opt[0]));
     }
 
     View topTile(final MusicLibrary.Group g) {
@@ -236,8 +231,9 @@ public class LibraryScreen extends LinearLayout {
         box.addView(iv, new FrameLayout.LayoutParams(-1, -1));
         if (g.liked) {
             iv.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF6D5BFF, 0xFF3EC6FF}));
-            TextView hrt = UiUtil.tv(ctx, "\u2665", 22, 0xFFFFFFFF, true);
-            hrt.setGravity(Gravity.CENTER);
+            ImageView hrt = new ImageView(ctx);
+            hrt.setImageDrawable(Icons.get(Icons.HEART, 0xFFFFFFFF));
+            hrt.setPadding(d(14), d(14), d(14), d(14));
             box.addView(hrt, new FrameLayout.LayoutParams(-1, -1));
         } else {
             iv.setBackgroundColor(UiUtil.hashColor(g.name));
@@ -314,7 +310,7 @@ public class LibraryScreen extends LinearLayout {
                 empty.setText(msg);
                 empty.setVisibility(VISIBLE);
             } else if (tab == 3 && Playlists.list.isEmpty() && q.isEmpty()) {
-                empty.setText("No playlists yet. Tap + New to make one.");
+                empty.setText("No playlists yet. Tap + to make one.");
                 empty.setVisibility(VISIBLE);
             } else {
                 empty.setVisibility(GONE);
