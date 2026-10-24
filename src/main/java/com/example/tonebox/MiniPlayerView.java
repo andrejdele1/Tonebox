@@ -11,16 +11,17 @@ public class MiniPlayerView extends LinearLayout {
     static class Bar extends View {
         float f;
         final Paint p = new Paint();
-        Bar(Context c) { super(c); p.setColor(UiUtil.ACCENT); }
+        Bar(Context c) { super(c); }
         protected void onDraw(Canvas cv) {
-            cv.drawColor(0xFF34343C);
+            cv.drawColor(UiUtil.LINE);
+            p.setColor(UiUtil.ACCENT);
             cv.drawRect(0, 0, getWidth() * f, getHeight(), p);
         }
     }
 
     final ImageView iv;
     final TextView title, artist;
-    final ImageButton play;
+    final ImageButton play, next;
     final Bar bar;
     final Runnable listener = this::refresh;
     final Runnable tick = new Runnable() {
@@ -34,7 +35,7 @@ public class MiniPlayerView extends LinearLayout {
         setVisibility(GONE);
         LinearLayout row = new LinearLayout(c);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(UiUtil.dp(c, 12), UiUtil.dp(c, 8), UiUtil.dp(c, 8), UiUtil.dp(c, 8));
+        row.setPadding(UiUtil.dp(c, 12), UiUtil.dp(c, 8), UiUtil.dp(c, 6), UiUtil.dp(c, 8));
         iv = UiUtil.cover(c);
         UiUtil.clip(iv, false, UiUtil.dp(c, 6));
         row.addView(iv, new LayoutParams(UiUtil.dp(c, 44), UiUtil.dp(c, 44)));
@@ -46,9 +47,12 @@ public class MiniPlayerView extends LinearLayout {
         col.addView(title);
         col.addView(artist);
         row.addView(col, new LayoutParams(0, -2, 1f));
-        play = UiUtil.icon(c, android.R.drawable.ic_media_play, 48);
+        play = Icons.button(c, Icons.PLAY, 48, UiUtil.TEXT);
         row.addView(play, new LayoutParams(UiUtil.dp(c, 48), UiUtil.dp(c, 48)));
         play.setOnClickListener(x -> PlayerState.cmd(getContext(), PlayerService.A_TOGGLE));
+        next = Icons.button(c, Icons.NEXT, 48, UiUtil.TEXT);
+        row.addView(next, new LayoutParams(UiUtil.dp(c, 48), UiUtil.dp(c, 48)));
+        next.setOnClickListener(x -> PlayerState.cmd(getContext(), PlayerService.A_NEXT));
         row.setOnClickListener(x -> onOpen.run());
         addView(row, new LayoutParams(-1, -2));
         bar = new Bar(c);
@@ -76,7 +80,7 @@ public class MiniPlayerView extends LinearLayout {
         artist.setText(t.artistRaw);
         iv.setBackgroundColor(UiUtil.hashColor(t.album));
         CoverLoader.load(iv, CoverLoader.albumKey(t), t, 120);
-        play.setImageResource(PlayerState.playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play);
+        Icons.set(play, PlayerState.playing ? Icons.PAUSE : Icons.PLAY, UiUtil.TEXT);
         updateBar();
     }
 
