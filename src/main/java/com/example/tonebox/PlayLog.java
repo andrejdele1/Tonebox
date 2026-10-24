@@ -20,9 +20,10 @@ public class PlayLog {
     static Context app;
     public static final List<Ev> events = new ArrayList<>();
     public static final Map<Long, Integer> hours = new HashMap<>(); // epoch hour -> seconds listened
+    public static final List<long[]> segs = new ArrayList<>(); // {timestamp, trackId, seconds listened}
 
     static Track cur;
-    static long lastTick, curMs, msAcc, sinceWrite;
+    static long lastTick, curMs, msAcc, sinceWrite, segMs;
     static boolean counted, dirty;
 
     public static void init(Context c) { app = c.getApplicationContext(); }
@@ -37,6 +38,7 @@ public class PlayLog {
         if (app == null) return;
         List<Ev> ev = new ArrayList<>();
         Map<Long, Integer> hr = new HashMap<>();
+        List<long[]> sg = new ArrayList<>();
         try {
             BufferedReader r = new BufferedReader(new FileReader(file("plays.log")));
             String line;
@@ -66,16 +68,30 @@ public class PlayLog {
             }
             r.close();
         } catch (Exception x) { }
+        try {
+            BufferedReader r = new BufferedReader(new FileReader(file("listen.log")));
+            String line;
+            while ((line = r.readLine()) != null) {
+                try {
+                    String[] p = line.split("\t");
+                    sg.add(new long[]{Long.parseLong(p[0]), Long.parseLong(p[1]), Long.parseLong(p[2])});
+                } catch (Exception x) { }
+            }
+            r.close();
+        } catch (Exception x) { }
         events.clear();
         events.addAll(ev);
         hours.clear();
         hours.putAll(hr);
+        segs.clear();
+        segs.addAll(sg);
     }
 
     public static synchronized void start(Track t) {
         flush();
         cur = t;
         curMs = 0;
+        segMs = 0;
         counted = false;
         lastTick = SystemClock.elapsedRealtime();
     }
@@ -87,6 +103,7 @@ public class PlayLog {
         lastTick = now;
         if (!playing || cur == null || app == null) return;
         curMs += d;
+        segMs += d;
         msAcc += d;
         sinceWrite += d;
         if (msAcc >= 1000) {
@@ -120,9 +137,25 @@ public class PlayLog {
         Usage.play(t, PlayerState.sourceKey);
     }
 
+    // writes how many seconds you listened to the current song since the last write
+    static void writeSeg() {
+        if (cur == null || segMs < 1000) return;
+        long sec = segMs / 1000;
+        segMs %= 1000;
+        long ts = System.currentTimeMillis();
+        segs.add(new long[]{ts, cur.id, sec});
+        try {
+            FileWriter w = new FileWriter(file("listen.log"), true);
+            w.write(ts + "\t" + cur.id + "\t" + sec + "\n");
+            w.close();
+        } catch (Exception x) { }
+    }
+
     public static synchronized void flush() {
         sinceWrite = 0;
-        if (!dirty || app == null) return;
+        if (app == null) return;
+        writeSeg();
+        if (!dirty) return;
         dirty = false;
         try {
             StringBuilder sb = new StringBuilder();
