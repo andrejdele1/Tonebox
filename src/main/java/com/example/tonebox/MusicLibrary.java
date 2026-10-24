@@ -53,6 +53,7 @@ public class MusicLibrary {
         sp = c.getSharedPreferences("tonebox", 0);
         readIds(sp.getString("liked", ""), liked);
         readIds(sp.getString("recent", ""), recent);
+        Edits.load();
         boolean aaOk = Build.VERSION.SDK_INT >= 30;
         String[] cols = aaOk
                 ? new String[]{"_id", "title", "artist", "album", "duration", "date_added", "album_id", "track", "album_artist"}
@@ -75,12 +76,29 @@ public class MusicLibrary {
                 t.albumId = cur.getLong(6);
                 t.no = cur.getInt(7) % 1000;
                 t.uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, t.id);
+                t.origTitle = t.title;
+                t.origArtist = t.artist;
+                t.origArtistRaw = t.artistRaw;
+                t.origAlbum = t.album;
+                t.origNo = t.no;
+                Edits.apply(t);
                 list.add(t);
             }
         } catch (Exception e) {
         } finally {
             if (cur != null) cur.close();
         }
+        Map<Long, Track> idm = new HashMap<>();
+        for (Track t : list) idm.put(t.id, t);
+        byId = idm;
+        all = list;
+        group(list);
+        Usage.load(sp);
+        Playlists.load();
+        rank();
+    }
+
+    static void group(List<Track> list) {
         Map<String, Group> am = new LinkedHashMap<>(), rm = new LinkedHashMap<>();
         for (Track t : list) {
             String ak = t.album + "\u0001" + t.artist;
@@ -104,20 +122,29 @@ public class MusicLibrary {
         }
         for (Group a : am.values()) {
             Collections.sort(a.tracks, (x, y) -> x.no != y.no ? Integer.compare(x.no, y.no) : x.title.compareToIgnoreCase(y.title));
+            Edits.orderTracks(a.key, a.tracks);
         }
         for (Group r : rm.values()) {
             Collections.sort(r.tracks, (x, y) -> x.title.compareToIgnoreCase(y.title));
             r.sub = "Artist \u2022 " + r.tracks.size() + " songs";
         }
-        Map<Long, Track> idm = new HashMap<>();
-        for (Track t : list) idm.put(t.id, t);
-        byId = idm;
-        all = list;
         albums = new ArrayList<>(am.values());
         artists = new ArrayList<>(rm.values());
-        Usage.load(sp);
-        Playlists.load();
+    }
+
+    // rebuild albums and artists after songs were renamed or moved
+    public static synchronized void regroup() {
+        group(all);
         rank();
+    }
+
+    public static Group find(String key) {
+        if (key == null) return null;
+        List<Group> src = key.startsWith("artist:") ? artists : albums;
+        for (Group g : src) {
+            if (key.equals(g.key)) return g;
+        }
+        return null;
     }
 
     static synchronized void rank() {
