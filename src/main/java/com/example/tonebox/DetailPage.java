@@ -1,6 +1,5 @@
 package com.example.tonebox;
 
-import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.drawable.GradientDrawable;
@@ -66,14 +65,13 @@ public class DetailPage extends FrameLayout {
 
         LinearLayout act = new LinearLayout(c);
         act.setGravity(Gravity.CENTER_VERTICAL);
-        act.setPadding(d(20), d(12), d(20), d(4));
-        TextView shuf = UiUtil.pill(c, "Shuffle");
+        act.setPadding(d(16), d(12), d(20), d(4));
+        ImageButton shuf = Icons.button(c, Icons.SHUFFLE, 48, UiUtil.TEXT);
         shuf.setOnClickListener(x -> PlayerState.startShuffled(ctx, adapter.items, g.key));
-        act.addView(shuf);
+        act.addView(shuf, new LinearLayout.LayoutParams(d(48), d(48)));
         act.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
-        ImageButton play = UiUtil.icon(c, android.R.drawable.ic_media_play, 64);
+        ImageButton play = Icons.button(c, Icons.PLAY, 64, UiUtil.ON_ACCENT);
         play.setBackground(UiUtil.rounded(UiUtil.ACCENT, d(32)));
-        play.setColorFilter(0xFF101010);
         play.setOnClickListener(x -> PlayerState.start(ctx, adapter.items, 0, g.key));
         act.addView(play, new LinearLayout.LayoutParams(d(64), d(64)));
         header.addView(act, new LinearLayout.LayoutParams(-1, -2));
@@ -124,9 +122,8 @@ public class DetailPage extends FrameLayout {
         });
         addView(list, new FrameLayout.LayoutParams(-1, -1));
 
-        TextView back = UiUtil.tv(c, "\u2190", 22, UiUtil.TEXT, true);
-        back.setGravity(Gravity.CENTER);
-        back.setBackground(UiUtil.rounded(0x88000000, d(22)));
+        ImageButton back = Icons.button(c, Icons.BACK, 44, 0xFFFFFFFF);
+        back.setBackground(UiUtil.rounded(0x66000000, d(22)));
         back.setOnClickListener(x -> DetailPage.this.onBack.run());
         FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(d(44), d(44));
         bl.setMargins(d(12), d(12), 0, 0);
@@ -194,13 +191,14 @@ public class DetailPage extends FrameLayout {
     void colorize(final Track first) {
         final int my = ++token;
         if (g.liked) {
-            header.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF4B3FD0, UiUtil.BG}));
+            header.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Theme.tint(0xFF4B3FD0), UiUtil.BG}));
             return;
         }
         final String key = g.key;
+        final String seed = g.name;
         CoverLoader.pool.execute(() -> {
             Bitmap b = CoverLoader.get(key, first, 300);
-            final int col = CoverLoader.dominant(b);
+            final int col = Theme.tint(CoverLoader.dominant(b, seed));
             CoverLoader.main.post(() -> {
                 if (token == my) header.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{col, UiUtil.BG}));
             });
@@ -208,37 +206,36 @@ public class DetailPage extends FrameLayout {
     }
 
     void details() {
-        new AlertDialog.Builder(ctx).setTitle(g.name)
-                .setItems(new String[]{"Rename", "Change picture", "Remove picture", "Delete playlist"}, (dl, w) -> {
-                    if (w == 0) Dialogs.rename(ctx, g, () -> { refresh(); onChanged.run(); });
-                    else if (w == 1) host.pickImage(g.key);
-                    else if (w == 2) {
-                        ImagePicks.remove(ctx, g.key);
-                        CoverLoader.clear();
-                        refresh();
-                        onChanged.run();
-                    } else Dialogs.confirmDelete(ctx, g, () -> { onChanged.run(); onBack.run(); });
-                }).show();
+        Sheet.menu(ctx, g.name,
+                new Sheet.Opt("Rename", () -> Dialogs.rename(ctx, g, () -> { refresh(); onChanged.run(); })),
+                new Sheet.Opt("Change picture", () -> host.pickImage(g.key)).icon(Icons.PALETTE),
+                new Sheet.Opt("Remove picture", () -> {
+                    ImagePicks.remove(ctx, g.key);
+                    CoverLoader.clear();
+                    refresh();
+                    onChanged.run();
+                }).icon(Icons.CLOSE),
+                new Sheet.Opt("Delete playlist", () -> Dialogs.confirmDelete(ctx, g, () -> { onChanged.run(); onBack.run(); })).red());
     }
 
     void picture() {
-        new AlertDialog.Builder(ctx).setTitle(g.name)
-                .setItems(new String[]{"Change picture", "Remove picture"}, (dl, w) -> {
-                    if (w == 0) host.pickImage(g.key);
-                    else {
-                        ImagePicks.remove(ctx, g.key);
-                        CoverLoader.clear();
-                        refresh();
-                        onChanged.run();
-                    }
-                }).show();
+        Sheet.menu(ctx, g.name,
+                new Sheet.Opt("Change picture", () -> host.pickImage(g.key)).icon(Icons.PALETTE),
+                new Sheet.Opt("Remove picture", () -> {
+                    ImagePicks.remove(ctx, g.key);
+                    CoverLoader.clear();
+                    refresh();
+                    onChanged.run();
+                }).icon(Icons.CLOSE));
     }
 
     void sortDialog() {
-        new AlertDialog.Builder(ctx).setTitle("Sort")
-                .setItems(new String[]{"Default order", "A\u2013Z", "Recently added"}, (dl, w) -> {
-                    sortMode = w;
-                    refresh();
-                }).show();
+        String[] n = {"Default order", "A\u2013Z", "Recently added"};
+        Sheet.Opt[] o = new Sheet.Opt[3];
+        for (int i = 0; i < 3; i++) {
+            final int m = i;
+            o[i] = new Sheet.Opt(n[i] + (sortMode == i ? "  \u2713" : ""), () -> { sortMode = m; refresh(); });
+        }
+        Sheet.menu(ctx, "Sort", o);
     }
 }
