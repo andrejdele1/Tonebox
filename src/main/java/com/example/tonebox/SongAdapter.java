@@ -24,7 +24,7 @@ public class SongAdapter extends BaseAdapter {
     public Object getItem(int i) { return items.get(i); }
     public long getItemId(int i) { return i; }
 
-    static class H { ImageView iv; TextView title, artist, more; }
+    static class H { ImageView iv; TextView title, artist; PlayingBars bars; ImageButton more; }
 
     public View getView(int pos, View v, ViewGroup parent) {
         H h;
@@ -44,9 +44,12 @@ public class SongAdapter extends BaseAdapter {
             col.addView(h.title);
             col.addView(h.artist);
             row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            h.more = UiUtil.tv(c, "\u22EE", 22, UiUtil.SUB, true);
-            h.more.setPadding(UiUtil.dp(c, 12), UiUtil.dp(c, 8), UiUtil.dp(c, 12), UiUtil.dp(c, 8));
-            row.addView(h.more);
+            h.bars = new PlayingBars(c);
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(UiUtil.dp(c, 18), UiUtil.dp(c, 16));
+            bl.rightMargin = UiUtil.dp(c, 2);
+            row.addView(h.bars, bl);
+            h.more = Icons.button(c, Icons.MORE, 44, UiUtil.SUB);
+            row.addView(h.more, new LinearLayout.LayoutParams(UiUtil.dp(c, 44), UiUtil.dp(c, 44)));
             row.setTag(h);
             v = row;
         } else {
@@ -54,59 +57,53 @@ public class SongAdapter extends BaseAdapter {
         }
         final Track t = items.get(pos);
         Track cur = PlayerState.current();
+        boolean isCur = cur != null && cur.id == t.id;
         h.title.setText(t.title);
-        h.title.setTextColor(cur != null && cur.id == t.id ? UiUtil.ACCENT : UiUtil.TEXT);
+        h.title.setTextColor(isCur ? UiUtil.ACCENT : UiUtil.TEXT);
         h.artist.setText(t.artistRaw);
         h.iv.setBackgroundColor(UiUtil.hashColor(t.album));
         CoverLoader.load(h.iv, CoverLoader.albumKey(t), t, 120);
+        h.bars.setVisibility(isCur ? View.VISIBLE : View.GONE);
+        h.bars.setActive(isCur && PlayerState.playing);
         if (removeFrom != null) {
-            h.more.setText("\u2212");
-            h.more.setTextColor(0xFFFF5C5C);
+            Icons.set(h.more, Icons.MINUS, 0xFFFF5C5C);
             h.more.setOnClickListener(x -> {
                 Playlists.remove(removeFrom, t);
                 if (actions != null) actions.refreshAll();
             });
         } else {
-            h.more.setText("\u22EE");
-            h.more.setTextColor(UiUtil.SUB);
+            Icons.set(h.more, Icons.MORE, UiUtil.SUB);
             h.more.setOnClickListener(x -> menu(x, t));
         }
         return v;
     }
 
     public void menu(View anchor, final Track t) {
-        PopupMenu m = new PopupMenu(c, anchor);
-        m.getMenu().add(0, 1, 0, MusicLibrary.isLiked(t) ? "Remove from Liked Songs" : "Add to Liked Songs");
-        m.getMenu().add(0, 2, 1, "Add to playlist");
-        m.getMenu().add(0, 3, 2, "Play next");
-        m.getMenu().add(0, 4, 3, "Change picture");
-        if (ImagePicks.has(c, CoverLoader.songKey(t))) m.getMenu().add(0, 5, 4, "Remove picture");
-        m.setOnMenuItemClickListener(it -> {
-            switch (it.getItemId()) {
-                case 1:
-                    MusicLibrary.toggleLike(t);
-                    notifyDataSetChanged();
-                    if (actions != null) actions.refreshAll();
-                    break;
-                case 2:
-                    Dialogs.addToPlaylist(c, t, () -> { if (actions != null) actions.refreshAll(); });
-                    break;
-                case 3:
-                    PlayerState.playNext(c, t);
-                    Toast.makeText(c, "Playing next", Toast.LENGTH_SHORT).show();
-                    break;
-                case 4:
-                    if (actions != null) actions.pickImage(CoverLoader.songKey(t));
-                    break;
-                case 5:
-                    ImagePicks.remove(c, CoverLoader.songKey(t));
-                    CoverLoader.clear();
-                    notifyDataSetChanged();
-                    if (actions != null) actions.refreshAll();
-                    break;
-            }
-            return true;
-        });
-        m.show();
+        List<Sheet.Opt> o = new ArrayList<>();
+        final boolean liked = MusicLibrary.isLiked(t);
+        o.add(new Sheet.Opt(liked ? "Remove from Liked Songs" : "Add to Liked Songs", () -> {
+            MusicLibrary.toggleLike(t);
+            notifyDataSetChanged();
+            if (actions != null) actions.refreshAll();
+        }).icon(liked ? Icons.HEART : Icons.HEART_O));
+        o.add(new Sheet.Opt("Add to playlist", () -> Dialogs.addToPlaylist(c, t, () -> {
+            if (actions != null) actions.refreshAll();
+        })).icon(Icons.PLUS));
+        o.add(new Sheet.Opt("Play next", () -> {
+            PlayerState.playNext(c, t);
+            Toast.makeText(c, "Playing next", Toast.LENGTH_SHORT).show();
+        }).icon(Icons.NEXT));
+        o.add(new Sheet.Opt("Change picture", () -> {
+            if (actions != null) actions.pickImage(CoverLoader.songKey(t));
+        }).icon(Icons.PALETTE));
+        if (ImagePicks.has(c, CoverLoader.songKey(t))) {
+            o.add(new Sheet.Opt("Remove picture", () -> {
+                ImagePicks.remove(c, CoverLoader.songKey(t));
+                CoverLoader.clear();
+                notifyDataSetChanged();
+                if (actions != null) actions.refreshAll();
+            }).icon(Icons.CLOSE));
+        }
+        Sheet.menu(c, t.title, o.toArray(new Sheet.Opt[0]));
     }
 }
