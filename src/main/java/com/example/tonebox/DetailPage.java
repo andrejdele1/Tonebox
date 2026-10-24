@@ -17,7 +17,7 @@ public class DetailPage extends FrameLayout {
     SongAdapter adapter;
     LinearLayout header;
     ImageView pic;
-    TextView heart, title, sub, note, addBtn, editBtn, nameBtn, picBtn;
+    TextView heart, title, sub, note, addBtn, editBtn, multiBtn, nameBtn, picBtn;
     MusicLibrary.Group g;
     int sortMode = 0, token = 0;
     boolean editing;
@@ -31,6 +31,8 @@ public class DetailPage extends FrameLayout {
         bar.addView(t, lp);
         return t;
     }
+
+    boolean isAlbum() { return g != null && g.key != null && g.key.startsWith("album:"); }
 
     public DetailPage(Context c, LibraryScreen.Host host, Runnable onBack, Runnable onChanged) {
         super(c);
@@ -82,6 +84,7 @@ public class DetailPage extends FrameLayout {
         bar.setPadding(d(16), d(8), d(16), d(8));
         addBtn = pillIn(bar, "Add");
         editBtn = pillIn(bar, "Edit");
+        multiBtn = pillIn(bar, "Remove songs");
         nameBtn = pillIn(bar, "Name & details");
         picBtn = pillIn(bar, "Picture");
         TextView sortBtn = pillIn(bar, "Sort");
@@ -89,6 +92,7 @@ public class DetailPage extends FrameLayout {
         header.addView(hs, new LinearLayout.LayoutParams(-1, -2));
         addBtn.setOnClickListener(x -> Dialogs.pickSongs(ctx, g, () -> refresh()));
         editBtn.setOnClickListener(x -> { editing = !editing; refresh(); });
+        multiBtn.setOnClickListener(x -> removeMany());
         nameBtn.setOnClickListener(x -> details());
         picBtn.setOnClickListener(x -> picture());
         sortBtn.setOnClickListener(x -> sortDialog());
@@ -110,6 +114,7 @@ public class DetailPage extends FrameLayout {
                 DetailPage.this.onChanged.run();
             }
         };
+        adapter.mover = (pp, dir) -> move(pp, dir);
         list.setAdapter(adapter);
         list.setOnItemClickListener((a, v, pos, id) -> {
             int i = pos - list.getHeaderViewsCount();
@@ -156,12 +161,45 @@ public class DetailPage extends FrameLayout {
         return m + " min";
     }
 
+    void move(int pos, int dir) {
+        if (g == null) return;
+        if (sortMode != 0) {
+            Toast.makeText(ctx, "Set Sort to Default order to move songs", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int to = pos + dir;
+        if (pos < 0 || to < 0 || pos >= g.tracks.size() || to >= g.tracks.size()) return;
+        Collections.swap(g.tracks, pos, to);
+        if (g.playlist) Playlists.saveSongs(g);
+        else Edits.saveOrder(g.key, g.tracks);
+        refresh();
+        onChanged.run();
+    }
+
+    void removeMany() {
+        if (g == null || !g.playlist || g.tracks.isEmpty()) return;
+        List<Track> cand = new ArrayList<>(g.tracks);
+        Pickers.songs(ctx, "Remove songs", "Remove", cand, null, null, picked -> {
+            g.tracks.removeAll(picked);
+            Playlists.saveSongs(g);
+            refresh();
+            onChanged.run();
+        });
+    }
+
     public void refresh() {
         if (g == null) return;
+        if (!g.liked && !g.playlist) {
+            MusicLibrary.Group n = MusicLibrary.find(g.key);
+            if (n == null) { onBack.run(); return; }
+            g = n;
+        }
+        boolean canEdit = g.playlist || isAlbum();
         List<Track> l = g.liked ? MusicLibrary.likedTracks() : new ArrayList<>(g.tracks);
         if (sortMode == 1) MusicLibrary.sortTracks(l, 1);
         else if (sortMode == 2) MusicLibrary.sortTracks(l, 2);
         adapter.items = l;
+        adapter.reorder = editing && canEdit;
         adapter.removeFrom = editing && g.playlist ? g : null;
         adapter.notifyDataSetChanged();
         title.setText(g.name);
@@ -169,8 +207,9 @@ public class DetailPage extends FrameLayout {
         for (Track t : l) total += t.durationMs;
         sub.setText(l.size() + (l.size() == 1 ? " song" : " songs") + " \u2022 " + dur(total));
         addBtn.setVisibility(g.playlist ? VISIBLE : GONE);
-        editBtn.setVisibility(g.playlist ? VISIBLE : GONE);
-        nameBtn.setVisibility(g.playlist ? VISIBLE : GONE);
+        editBtn.setVisibility(canEdit ? VISIBLE : GONE);
+        multiBtn.setVisibility(g.playlist ? VISIBLE : GONE);
+        nameBtn.setVisibility(g.liked ? GONE : VISIBLE);
         picBtn.setVisibility(g.playlist || g.liked ? GONE : VISIBLE);
         editBtn.setText(editing ? "Done" : "Edit");
         note.setText(l.isEmpty() ? (g.playlist ? "This playlist is empty. Tap Add to put songs in it." : "Nothing here yet.") : "");
@@ -206,16 +245,42 @@ public class DetailPage extends FrameLayout {
     }
 
     void details() {
-        Sheet.menu(ctx, g.name,
-                new Sheet.Opt("Rename", () -> Dialogs.rename(ctx, g, () -> { refresh(); onChanged.run(); })),
-                new Sheet.Opt("Change picture", () -> host.pickImage(g.key)).icon(Icons.PALETTE),
-                new Sheet.Opt("Remove picture", () -> {
-                    ImagePicks.remove(ctx, g.key);
-                    CoverLoader.clear();
-                    refresh();
-                    onChanged.run();
-                }).icon(Icons.CLOSE),
-                new Sheet.Opt("Delete playlist", () -> Dialogs.confirmDelete(ctx, g, () -> { onChanged.run(); onBack.run(); })).red());
+        if (g.playlist) {
+            Sheet.menu(ctx, g.name,
+                    new Sheet.Opt("Rename", () -> Dialogs.rename(ctx, g, () -> { refresh(); onChanged.run(); })),
+                    new Sheet.Opt("Change picture", () -> host.pickImage(g.key)).icon(Icons.PALETTE),
+                    new Sheet.Opt("Remove picture", () -> {
+                        ImagePicks.remove(ctx, g.key);
+                        CoverLoader.clear();
+                        refresh();
+                        onChanged.run();
+                    }).icon(Icons.CLOSE),
+                    new Sheet.Opt("Delete playlist", () -> Dialogs.confirmDelete(ctx, g, () -> { onChanged.run(); onBack.run(); })).red());
+        } else {
+            final boolean artist = g.key.startsWith("artist:");
+            Sheet.menu(ctx, g.name,
+                    new Sheet.Opt(artist ? "Rename artist" : "Rename album", () -> renameGroup(artist)).icon(Icons.SLIDERS));
+        }
+    }
+
+    void renameGroup(final boolean artist) {
+        Sheet.input(ctx, artist ? "Rename artist" : "Rename album", g.name, "New name", "Save", s -> {
+            String n = s.trim();
+            if (n.isEmpty() || n.equals(g.name)) return;
+            String oldKey = g.key;
+            String newKey = (artist ? "artist:" : "album:") + n;
+            for (Track t : new ArrayList<>(g.tracks)) {
+                Edits.put(t, t.title, artist ? n : t.artistRaw, artist ? t.album : n, t.no);
+            }
+            Edits.saveEdits();
+            Edits.finish();
+            if (ImagePicks.has(ctx, oldKey) && !ImagePicks.has(ctx, newKey)) ImagePicks.link(ctx, newKey, oldKey);
+            CoverLoader.clear();
+            g = MusicLibrary.find(newKey);
+            if (g != null) refresh();
+            else onBack.run();
+            onChanged.run();
+        });
     }
 
     void picture() {
@@ -236,6 +301,9 @@ public class DetailPage extends FrameLayout {
             final int m = i;
             o[i] = new Sheet.Opt(n[i] + (sortMode == i ? "  \u2713" : ""), () -> { sortMode = m; refresh(); });
         }
+        Sheet.menu(ctx, "Sort", o);
+    }
+}   }
         Sheet.menu(ctx, "Sort", o);
     }
 }
