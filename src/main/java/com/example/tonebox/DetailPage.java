@@ -303,7 +303,4 @@ public class DetailPage extends FrameLayout {
         }
         Sheet.menu(ctx, "Sort", o);
     }
-}   }
-        Sheet.menu(ctx, "Sort", o);
-    }
-}
+                             }
