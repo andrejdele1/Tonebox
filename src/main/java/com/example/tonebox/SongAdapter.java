@@ -13,9 +13,13 @@ public class SongAdapter extends BaseAdapter {
         void refreshAll();
     }
 
+    public interface Mover { void move(int pos, int dir); }
+
     final Context c;
     public List<Track> items = new ArrayList<>();
     public Actions actions;
+    public Mover mover;
+    public boolean reorder;
     public MusicLibrary.Group removeFrom;
 
     public SongAdapter(Context c) { this.c = c; }
@@ -24,7 +28,7 @@ public class SongAdapter extends BaseAdapter {
     public Object getItem(int i) { return items.get(i); }
     public long getItemId(int i) { return i; }
 
-    static class H { ImageView iv; TextView title, artist; PlayingBars bars; ImageButton more; }
+    static class H { ImageView iv; TextView title, artist; PlayingBars bars; ImageButton up, down, more; }
 
     public View getView(int pos, View v, ViewGroup parent) {
         H h;
@@ -48,6 +52,10 @@ public class SongAdapter extends BaseAdapter {
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(UiUtil.dp(c, 18), UiUtil.dp(c, 16));
             bl.rightMargin = UiUtil.dp(c, 2);
             row.addView(h.bars, bl);
+            h.up = Icons.button(c, Icons.UP, 40, UiUtil.TEXT);
+            h.down = Icons.button(c, Icons.DOWN, 40, UiUtil.TEXT);
+            row.addView(h.up, new LinearLayout.LayoutParams(UiUtil.dp(c, 40), UiUtil.dp(c, 40)));
+            row.addView(h.down, new LinearLayout.LayoutParams(UiUtil.dp(c, 40), UiUtil.dp(c, 40)));
             h.more = Icons.button(c, Icons.MORE, 44, UiUtil.SUB);
             row.addView(h.more, new LinearLayout.LayoutParams(UiUtil.dp(c, 44), UiUtil.dp(c, 44)));
             row.setTag(h);
@@ -58,6 +66,7 @@ public class SongAdapter extends BaseAdapter {
         final Track t = items.get(pos);
         Track cur = PlayerState.current();
         boolean isCur = cur != null && cur.id == t.id;
+        boolean rm = removeFrom != null;
         h.title.setText(t.title);
         h.title.setTextColor(isCur ? UiUtil.ACCENT : UiUtil.TEXT);
         h.artist.setText(t.artistRaw);
@@ -65,7 +74,12 @@ public class SongAdapter extends BaseAdapter {
         CoverLoader.load(h.iv, CoverLoader.albumKey(t), t, 120);
         h.bars.setVisibility(isCur ? View.VISIBLE : View.GONE);
         h.bars.setActive(isCur && PlayerState.playing);
-        if (removeFrom != null) {
+        h.up.setVisibility(reorder ? View.VISIBLE : View.GONE);
+        h.down.setVisibility(reorder ? View.VISIBLE : View.GONE);
+        h.up.setOnClickListener(x -> { if (mover != null) mover.move(pos, -1); });
+        h.down.setOnClickListener(x -> { if (mover != null) mover.move(pos, 1); });
+        h.more.setVisibility(reorder && !rm ? View.GONE : View.VISIBLE);
+        if (rm) {
             Icons.set(h.more, Icons.MINUS, 0xFFFF5C5C);
             h.more.setOnClickListener(x -> {
                 Playlists.remove(removeFrom, t);
@@ -93,6 +107,10 @@ public class SongAdapter extends BaseAdapter {
             PlayerState.playNext(c, t);
             Toast.makeText(c, "Playing next", Toast.LENGTH_SHORT).show();
         }).icon(Icons.NEXT));
+        o.add(new Sheet.Opt("Edit info", () -> EditSheet.song(c, t, () -> {
+            notifyDataSetChanged();
+            if (actions != null) actions.refreshAll();
+        })).icon(Icons.SLIDERS));
         o.add(new Sheet.Opt("Change picture", () -> {
             if (actions != null) actions.pickImage(CoverLoader.songKey(t));
         }).icon(Icons.PALETTE));
