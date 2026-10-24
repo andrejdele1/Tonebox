@@ -13,8 +13,8 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 public class UiUtil {
-    public static final int BG = 0xFF0E0E11, CARD = 0xFF1C1C22, TEXT = 0xFFF4F4F6,
-            SUB = 0xFFA1A1AD, ACCENT = 0xFFFF6B3D;
+    public static int BG = 0xFF0E0E11, CARD = 0xFF1C1C22, SHEET = 0xFF1A1A20, LINE = 0xFF3A3A44,
+            TEXT = 0xFFF4F4F6, SUB = 0xFFA1A1AD, ACCENT = 0xFFFF6B3D, ON_ACCENT = 0xFF101014;
 
     public static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
@@ -87,6 +87,6 @@ public class UiUtil {
 
     public static void selectPill(TextView t, boolean sel) {
         t.setBackground(rounded(sel ? ACCENT : CARD, dp(t.getContext(), 20)));
-        t.setTextColor(sel ? 0xFF101010 : TEXT);
+        t.setTextColor(sel ? ON_ACCENT : TEXT);
     }
 }
