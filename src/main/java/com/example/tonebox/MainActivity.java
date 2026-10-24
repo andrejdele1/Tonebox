@@ -2,7 +2,6 @@ package com.example.tonebox;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -24,11 +23,14 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         MusicLibrary.sp = getSharedPreferences("tonebox", 0);
+        Theme.load(this, MusicLibrary.sp);
         PlayerState.loadFx(MusicLibrary.sp);
         CoverLoader.init(this);
         PlayLog.init(this);
         getWindow().setStatusBarColor(UiUtil.BG);
         getWindow().setNavigationBarColor(UiUtil.BG);
+        getWindow().getDecorView().setSystemUiVisibility(Theme.light
+                ? (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR) : 0);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(UiUtil.BG);
         LinearLayout col = new LinearLayout(this);
@@ -44,6 +46,7 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
         stats = new StatsScreen(this);
         stats.setVisibility(View.GONE);
         root.addView(stats, new FrameLayout.LayoutParams(-1, -1));
+        Sheet.init(root);
         setContentView(root);
         startUp();
     }
@@ -74,6 +77,12 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
     }
 
     void loadLibrary() {
+        if (Theme.skipScan && !MusicLibrary.all.isEmpty()) {
+            Theme.skipScan = false;
+            lib.refresh();
+            return;
+        }
+        Theme.skipScan = false;
         new Thread(() -> {
             MusicLibrary.load(getApplicationContext());
             PlayLog.init(getApplicationContext());
@@ -89,14 +98,18 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
     void batteryTip() {
         if (MusicLibrary.sp.getBoolean("tip_battery", false)) return;
         MusicLibrary.sp.edit().putBoolean("tip_battery", true).apply();
-        new AlertDialog.Builder(this).setTitle("Keep music playing")
-                .setMessage("Music keeps playing when you close the app. To stop Honor from killing it, open App info > Battery and set it to Unrestricted. If you see auto-launch or background activity, allow those too.")
-                .setPositiveButton("Open app settings", (d, w) -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
-                .setNegativeButton("Later", null).show();
+        Sheet.confirm(this, "Keep music playing",
+                "Music keeps playing when you close the app. To stop Honor from killing it, open App info > Battery and set it to Unrestricted. If you see auto-launch or background activity, allow those too.",
+                "Open app settings", "Later", false,
+                () -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
     }
 
     public void openStats() {
         stats.open();
+    }
+
+    public void openStyle() {
+        StylePanel.open(this);
     }
 
     public void pickImage(String key) {
@@ -118,7 +131,8 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
     }
 
     public void onBackPressed() {
-        if (stats.getVisibility() == View.VISIBLE) stats.onBack();
+        if (Sheet.isOpen()) Sheet.dismiss();
+        else if (stats.getVisibility() == View.VISIBLE) stats.onBack();
         else if (now.isOpen()) now.close();
         else if (!lib.onBack()) super.onBackPressed();
     }
