@@ -12,6 +12,11 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.Toast;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 
 public class MainActivity extends Activity implements LibraryScreen.Host {
     LibraryScreen lib;
@@ -24,6 +29,7 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
         super.onCreate(b);
         MusicLibrary.sp = getSharedPreferences("tonebox", 0);
         Theme.load(this, MusicLibrary.sp);
+        Edits.init(this);
         PlayerState.loadFx(MusicLibrary.sp);
         CoverLoader.init(this);
         PlayLog.init(this);
@@ -87,6 +93,7 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
             MusicLibrary.load(getApplicationContext());
             PlayLog.init(getApplicationContext());
             PlayLog.load();
+            Edits.remapStats();
             runOnUiThread(() -> {
                 if (MusicLibrary.all.isEmpty()) lib.setMessage("No music found on this phone.");
                 else lib.refresh();
@@ -112,21 +119,105 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
         StylePanel.open(this);
     }
 
-    public void pickImage(String key) {
+    void pickPicture(String key) {
         pickKey = key;
         Intent i = new Intent(Intent.ACTION_GET_CONTENT);
         i.setType("image/*");
         startActivityForResult(i, 3);
     }
 
+    public void pickImage(String key) {
+        pickPicture(key);
+    }
+
+    public void pickForSongs() {
+        pickPicture("@songs");
+    }
+
+    public void backup() {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/zip");
+        i.putExtra(Intent.EXTRA_TITLE, "tonebox-backup-" + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + ".zip");
+        startActivityForResult(i, 4);
+    }
+
+    public void restore() {
+        Sheet.confirm(this, "Restore a backup?",
+                "This replaces your playlists, likes, edited song info, pictures and stats with the ones in the backup file.",
+                "Choose file", "Cancel", true, () -> {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("*/*");
+                    startActivityForResult(i, 5);
+                });
+    }
+
+    void songsPicture(Uri u) {
+        final String shared = "shared:" + System.currentTimeMillis();
+        if (!ImagePicks.save(this, u, shared)) {
+            Toast.makeText(this, "Couldn't use that picture", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        List<Track> all = new ArrayList<>(MusicLibrary.all);
+        MusicLibrary.sortTracks(all, 1);
+        Pickers.songs(this, "Put this picture on", "Apply", all, null, Tools.shortcuts(), picked -> {
+            for (Track t : picked) ImagePicks.link(this, CoverLoader.songKey(t), shared);
+            CoverLoader.clear();
+            lib.refresh();
+            now.reset();
+            Toast.makeText(this, "Picture set on " + picked.size() + " songs", Toast.LENGTH_SHORT).show();
+        });
+    }
+
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req == 3 && res == RESULT_OK && data != null && data.getData() != null && pickKey != null) {
-            boolean ok = ImagePicks.save(this, data.getData(), pickKey);
+        if (res != RESULT_OK || data == null || data.getData() == null) return;
+        final Uri u = data.getData();
+        if (req == 3 && pickKey != null) {
+            if ("@songs".equals(pickKey)) {
+                songsPicture(u);
+                return;
+            }
+            boolean ok = ImagePicks.save(this, u, pickKey);
             CoverLoader.clear();
             lib.refresh();
             now.reset();
             if (!ok) Toast.makeText(this, "Couldn't use that picture", Toast.LENGTH_SHORT).show();
+        } else if (req == 4) {
+            new Thread(() -> {
+                String msg;
+                try {
+                    Backup.write(this, u);
+                    msg = "Backup saved";
+                } catch (Exception e) {
+                    msg = "Backup failed";
+                }
+                final String m = msg;
+                runOnUiThread(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
+            }).start();
+        } else if (req == 5) {
+            new Thread(() -> {
+                boolean ok;
+                try {
+                    Backup.read(this, u);
+                    ok = true;
+                } catch (Exception e) {
+                    ok = false;
+                }
+                final boolean good = ok;
+                runOnUiThread(() -> {
+                    if (good) {
+                        ImagePicks.reset();
+                        CoverLoader.clear();
+                        Theme.skipScan = false;
+                        Toast.makeText(this, "Backup restored", Toast.LENGTH_SHORT).show();
+                        recreate();
+                    } else {
+                        Toast.makeText(this, "That doesn't look like a Tonebox backup", Toast.LENGTH_LONG).show();
+                    }
+                });
+            }).start();
         }
     }
 
