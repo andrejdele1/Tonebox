@@ -15,10 +15,16 @@ public class SongAdapter extends BaseAdapter {
 
     public interface Mover { void move(int pos, int dir); }
 
+    public interface Taps {
+        void tap(int pos);
+        void hold(View v, int pos);
+    }
+
     final Context c;
     public List<Track> items = new ArrayList<>();
     public Actions actions;
     public Mover mover;
+    public Taps taps;
     public boolean reorder;
     public MusicLibrary.Group removeFrom;
 
@@ -89,6 +95,11 @@ public class SongAdapter extends BaseAdapter {
             Icons.set(h.more, Icons.MORE, UiUtil.SUB);
             h.more.setOnClickListener(x -> menu(x, t));
         }
+        v.setOnClickListener(x -> { if (taps != null) taps.tap(pos); });
+        v.setOnLongClickListener(x -> {
+            if (taps != null) taps.hold(x, pos);
+            return true;
+        });
         return v;
     }
 
