@@ -3,6 +3,7 @@ package com.example.tonebox;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.widget.Toast;
 import java.util.*;
 
 public class PlayerState {
@@ -108,8 +109,12 @@ public class PlayerState {
 
     public static void cmd(Context c, String action) {
         Intent i = new Intent(c, PlayerService.class).setAction(action);
-        if (PlayerService.A_PLAY.equals(action)) c.startForegroundService(i);
-        else c.startService(i);
+        try {
+            if (PlayerService.A_PLAY.equals(action) && PlayerService.inst == null) c.startForegroundService(i);
+            else c.startService(i);
+        } catch (Exception e) {
+            Toast.makeText(c, "Couldn't start the player: " + e.getClass().getSimpleName(), Toast.LENGTH_LONG).show();
+        }
     }
 
     // minutes: 0 = off, -1 = end of this song
