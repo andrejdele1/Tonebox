@@ -128,17 +128,20 @@ public class LibraryScreen extends LinearLayout {
             public void pickImage(String key) { host.pickImage(key); }
             public void refreshAll() { refresh(); }
         };
+        songAdapter.taps = new SongAdapter.Taps() {
+            public void tap(int pos) {
+                if (tab == 0 && pos >= 0 && pos < songAdapter.items.size()) {
+                    PlayerState.start(ctx, songAdapter.items, pos, null);
+                }
+            }
+            public void hold(View v, int pos) {
+                if (tab == 0 && pos >= 0 && pos < songAdapter.items.size()) {
+                    songAdapter.menu(v, songAdapter.items.get(pos));
+                }
+            }
+        };
         mainList.setAdapter(songAdapter);
         shown = songAdapter;
-        mainList.setOnItemClickListener((a, v, pos, id) -> {
-            int i = pos - mainList.getHeaderViewsCount();
-            if (tab == 0 && i >= 0 && i < songAdapter.items.size()) PlayerState.start(ctx, songAdapter.items, i, null);
-        });
-        mainList.setOnItemLongClickListener((a, v, pos, id) -> {
-            int i = pos - mainList.getHeaderViewsCount();
-            if (tab == 0 && i >= 0 && i < songAdapter.items.size()) songAdapter.menu(v, songAdapter.items.get(i));
-            return true;
-        });
         listener = () -> songAdapter.notifyDataSetChanged();
         groupCb = new GroupAdapter.OnGroup() {
             public void click(MusicLibrary.Group g) { open(g); }
@@ -281,6 +284,9 @@ public class LibraryScreen extends LinearLayout {
     }
 
     void refreshMain() {
+        boolean realAlb = Usage.realAlbums();
+        chips[1].setVisibility(realAlb ? VISIBLE : GONE);
+        if (tab == 1 && !realAlb) tab = 0;
         for (int i = 0; i < 4; i++) UiUtil.selectPill(chips[i], i == tab);
         sortBtn.setText("Sort: " + SORTS[sort]);
         gridBtn.setVisibility(tab == 0 ? INVISIBLE : VISIBLE);
@@ -324,4 +330,4 @@ public class LibraryScreen extends LinearLayout {
             }
         }
     }
-                                          }
+}
