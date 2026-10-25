@@ -8,6 +8,7 @@ import android.media.*;
 import android.media.audiofx.Virtualizer;
 import android.media.session.*;
 import android.os.*;
+import android.widget.Toast;
 
 public class PlayerService extends Service {
     public static final String A_PLAY = "tb.play", A_TOGGLE = "tb.toggle", A_NEXT = "tb.next",
@@ -57,6 +58,12 @@ public class PlayerService extends Service {
         }
     };
 
+    void toast(String s) {
+        try {
+            Toast.makeText(this, s, Toast.LENGTH_LONG).show();
+        } catch (Exception e) { }
+    }
+
     public void onCreate() {
         super.onCreate();
         inst = this;
@@ -81,13 +88,21 @@ public class PlayerService extends Service {
 
     public int onStartCommand(Intent i, int flags, int id) {
         String a = i == null ? null : i.getAction();
-        if (A_PLAY.equals(a) || PlayerState.playing) startForeground(NID, buildNotif());
+        try {
+            if (A_PLAY.equals(a) || PlayerState.playing) startForeground(NID, buildNotif());
+        } catch (Exception e) { }
         if (PlayerState.current() == null) { stopSelf(); return START_NOT_STICKY; }
-        if (A_PLAY.equals(a)) playCurrent();
-        else if (A_TOGGLE.equals(a)) { if (PlayerState.playing) pause(); else resume(); }
-        else if (A_NEXT.equals(a)) skip(true);
-        else if (A_PREV.equals(a)) skip(false);
-        else if (A_SLEEP.equals(a)) setSleep(i.getIntExtra("min", 0));
+        try {
+            if (A_PLAY.equals(a)) playCurrent();
+            else if (A_TOGGLE.equals(a)) { if (PlayerState.playing) pause(); else resume(); }
+            else if (A_NEXT.equals(a)) skip(true);
+            else if (A_PREV.equals(a)) skip(false);
+            else if (A_SLEEP.equals(a)) setSleep(i.getIntExtra("min", 0));
+        } catch (Exception e) {
+            PlayerState.playing = false;
+            toast("Playback error: " + e.getClass().getSimpleName());
+            afterChange();
+        }
         return START_NOT_STICKY;
     }
 
@@ -150,6 +165,16 @@ public class PlayerService extends Service {
     }
 
     void playCurrent() {
+        try {
+            play0();
+        } catch (Exception e) {
+            PlayerState.playing = false;
+            toast("Couldn't play: " + e.getClass().getSimpleName());
+            afterChange();
+        }
+    }
+
+    void play0() {
         final Track t = PlayerState.current();
         if (t == null) { stopSelf(); return; }
         release();
@@ -168,7 +193,10 @@ public class PlayerService extends Service {
             prepared = true;
             errors = 0;
             if (getFocus()) { m.setVolume(1f, 1f); m.start(); PlayerState.playing = true; }
-            else PlayerState.playing = false;
+            else {
+                PlayerState.playing = false;
+                toast("Another app is using the audio");
+            }
             afterChange();
         });
         mp.setOnCompletionListener(m -> onDone());
@@ -187,6 +215,8 @@ public class PlayerService extends Service {
     }
 
     void onBad() {
+        Track t = PlayerState.current();
+        toast("Couldn't play " + (t == null ? "this song" : "\"" + t.title + "\""));
         errors++;
         if (errors < 5 && PlayerState.next()) playCurrent();
         else { PlayerState.playing = false; afterChange(); }
