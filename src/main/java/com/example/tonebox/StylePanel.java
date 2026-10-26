@@ -1,6 +1,8 @@
 package com.example.tonebox;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.text.Editable;
@@ -105,6 +107,57 @@ public class StylePanel {
         }
         hs.addView(mr);
         col.addView(hs);
+
+        col.addView(lab(act, "PLAYER BACKGROUND"));
+        HorizontalScrollView bs = new HorizontalScrollView(act);
+        bs.setHorizontalScrollBarEnabled(false);
+        LinearLayout br = new LinearLayout(act);
+        String[] bn = {"Off", "Speaker", "Crowd", "Artist"};
+        final TextView[] bp = new TextView[4];
+        for (int i = 0; i < 4; i++) {
+            final int idx = i;
+            bp[i] = UiUtil.pill(act, bn[i]);
+            UiUtil.selectPill(bp[i], Beat.mode == i);
+            bp[i].setOnClickListener(x -> {
+                Beat.setMode(idx);
+                for (int k = 0; k < 4; k++) UiUtil.selectPill(bp[k], k == idx);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.rightMargin = UiUtil.dp(act, 8);
+            br.addView(bp[i], lp);
+        }
+        bs.addView(br);
+        col.addView(bs);
+
+        col.addView(lab(act, "BACKGROUND REACTS TO"));
+        LinearLayout rr = new LinearLayout(act);
+        final TextView roff = UiUtil.pill(act, "Steady beat");
+        final TextView ron = UiUtil.pill(act, "Follow the bass");
+        UiUtil.selectPill(roff, !Beat.real);
+        UiUtil.selectPill(ron, Beat.real);
+        roff.setOnClickListener(x -> {
+            Beat.setReal(false);
+            UiUtil.selectPill(roff, true);
+            UiUtil.selectPill(ron, false);
+        });
+        ron.setOnClickListener(x -> {
+            if (act.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                Beat.setReal(true);
+                UiUtil.selectPill(roff, false);
+                UiUtil.selectPill(ron, true);
+            } else {
+                act.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 6);
+            }
+        });
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-2, -2);
+        rl.rightMargin = UiUtil.dp(act, 8);
+        rr.addView(roff, rl);
+        rr.addView(ron, rl);
+        col.addView(rr);
+        TextView rn = UiUtil.tv(act, "Follow the bass needs the audio permission. Tonebox only listens to its own sound and never records anything.", 12, UiUtil.SUB, false);
+        rn.setSingleLine(false);
+        rn.setPadding(0, UiUtil.dp(act, 8), 0, 0);
+        col.addView(rn);
 
         col.addView(lab(act, "ACCENT COLOR"));
         HorizontalScrollView ps = new HorizontalScrollView(act);
