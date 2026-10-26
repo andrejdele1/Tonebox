@@ -15,6 +15,7 @@ public class PlayerState {
     public static boolean sleepAfterSong = false;
     public static boolean virtOn = false;
     public static int virtStrength = 700;
+    public static float speed = 1f;
     public static final List<Runnable> listeners = new ArrayList<>();
 
     public static Track current() {
@@ -99,6 +100,20 @@ public class PlayerState {
         notifyChanged();
     }
 
+    public static void jumpTo(Context c, int i) {
+        if (i < 0 || i >= queue.size()) return;
+        index = i;
+        cmd(c, PlayerService.A_PLAY);
+    }
+
+    public static void removeAt(int i) {
+        if (i < 0 || i >= queue.size() || i == index) return;
+        Track t = queue.remove(i);
+        original.remove(t);
+        if (i < index) index--;
+        notifyChanged();
+    }
+
     public static int position() {
         return PlayerService.inst == null ? 0 : PlayerService.inst.pos();
     }
@@ -125,6 +140,7 @@ public class PlayerState {
     public static void loadFx(SharedPreferences sp) {
         virtOn = sp.getBoolean("virt_on", false);
         virtStrength = sp.getInt("virt_str", 700);
+        speed = sp.getFloat("speed", 1f);
     }
 
     public static void setFx(boolean on, int strength) {
@@ -135,4 +151,11 @@ public class PlayerState {
         }
         if (PlayerService.inst != null) PlayerService.inst.applyFx();
     }
-}
+
+    public static void setSpeed(float s) {
+        speed = s;
+        if (MusicLibrary.sp != null) MusicLibrary.sp.edit().putFloat("speed", s).apply();
+        if (PlayerService.inst != null) PlayerService.inst.applySpeed();
+        notifyChanged();
+    }
+            }
