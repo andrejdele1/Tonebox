@@ -118,6 +118,7 @@ public class SongAdapter extends BaseAdapter {
             PlayerState.playNext(c, t);
             Toast.makeText(c, "Playing next", Toast.LENGTH_SHORT).show();
         }).icon(Icons.NEXT));
+        o.add(new Sheet.Opt("Song info", () -> InfoSheet.open(c, t)).icon(Icons.INFO));
         o.add(new Sheet.Opt("Edit info", () -> EditSheet.song(c, t, () -> {
             notifyDataSetChanged();
             if (actions != null) actions.refreshAll();
