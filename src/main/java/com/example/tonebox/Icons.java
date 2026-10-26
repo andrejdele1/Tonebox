@@ -17,7 +17,7 @@ public class Icons {
     public static final int PLAY = 0, PAUSE = 1, NEXT = 2, PREV = 3, SHUFFLE = 4, REPEAT = 5, REPEAT1 = 6,
             HEART = 7, HEART_O = 8, SEARCH = 9, PLUS = 10, MORE = 11, STATS = 12, MOON = 13, SLIDERS = 14,
             BACK = 15, CLOSE = 16, BACK15 = 17, FWD15 = 18, DOWN = 19, UP = 20, PALETTE = 21,
-            CHECK = 22, MINUS = 23, CIRCLE = 24;
+            CHECK = 22, MINUS = 23, CIRCLE = 24, HOME = 25, LIB = 26, QUEUE = 27, INFO = 28;
 
     public static Drawable get(int type, int color) { return new Ic(type, color); }
 
@@ -246,6 +246,48 @@ public class Icons {
                     stroke(2f);
                     c.drawCircle(12, 12, 8.5f, p);
                     break;
+                case HOME: {
+                    fill();
+                    Path h = new Path();
+                    h.moveTo(12, 3.5f);
+                    h.lineTo(2.5f, 12);
+                    h.lineTo(5.5f, 12);
+                    h.lineTo(5.5f, 20);
+                    h.lineTo(10, 20);
+                    h.lineTo(10, 14.5f);
+                    h.lineTo(14, 14.5f);
+                    h.lineTo(14, 20);
+                    h.lineTo(18.5f, 20);
+                    h.lineTo(18.5f, 12);
+                    h.lineTo(21.5f, 12);
+                    h.close();
+                    c.drawPath(h, p);
+                    break;
+                }
+                case LIB:
+                    fill();
+                    c.drawRoundRect(new RectF(4, 5, 7.5f, 19), 1.2f, 1.2f, p);
+                    c.drawRoundRect(new RectF(9.5f, 5, 13, 19), 1.2f, 1.2f, p);
+                    c.save();
+                    c.rotate(-18, 18, 12);
+                    c.drawRoundRect(new RectF(15.2f, 5, 18.7f, 19), 1.2f, 1.2f, p);
+                    c.restore();
+                    break;
+                case QUEUE:
+                    stroke(2.2f);
+                    line(c, 4, 7, 15, 7);
+                    line(c, 4, 12, 15, 12);
+                    line(c, 4, 17, 10, 17);
+                    fillRound();
+                    tri(c, 16, 13.5f, 21, 17, 16, 20.5f);
+                    break;
+                case INFO:
+                    stroke(2f);
+                    c.drawCircle(12, 12, 8.5f, p);
+                    line(c, 12, 11, 12, 16.5f);
+                    fill();
+                    c.drawCircle(12, 7.9f, 1.3f, p);
+                    break;
                 default:
                     break;
             }
@@ -255,4 +297,4 @@ public class Icons {
         public void setColorFilter(ColorFilter f) { p.setColorFilter(f); }
         public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
-            }
+}
