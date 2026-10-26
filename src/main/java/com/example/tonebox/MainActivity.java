@@ -20,9 +20,12 @@ import java.util.Locale;
 
 public class MainActivity extends Activity implements LibraryScreen.Host {
     LibraryScreen lib;
+    HomeScreen home;
     MiniPlayerView mini;
     NowPlayingScreen now;
     StatsScreen stats;
+    NavBar nav;
+    int tab = 0;
     String pickKey;
 
     protected void onCreate(Bundle b) {
@@ -41,20 +44,58 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
         root.setBackgroundColor(UiUtil.BG);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
+
+        FrameLayout content = new FrameLayout(this);
+        home = new HomeScreen(this, g -> openGroup(g));
         lib = new LibraryScreen(this, this);
-        col.addView(lib, new LinearLayout.LayoutParams(-1, 0, 1f));
+        stats = new StatsScreen(this) {
+            protected void onVisibilityChanged(View changed, int vis) {
+                super.onVisibilityChanged(changed, vis);
+                if (changed == this) syncNav();
+            }
+        };
+        stats.setVisibility(View.GONE);
+        lib.setVisibility(View.GONE);
+        content.addView(home, new FrameLayout.LayoutParams(-1, -1));
+        content.addView(lib, new FrameLayout.LayoutParams(-1, -1));
+        content.addView(stats, new FrameLayout.LayoutParams(-1, -1));
+        col.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
         mini = new MiniPlayerView(this, () -> now.open());
         col.addView(mini, new LinearLayout.LayoutParams(-1, -2));
+        nav = new NavBar(this, i -> show(i));
+        col.addView(nav, new LinearLayout.LayoutParams(-1, -2));
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
+
         now = new NowPlayingScreen(this, () -> lib.refresh(), this);
         now.setVisibility(View.GONE);
         root.addView(now, new FrameLayout.LayoutParams(-1, -1));
-        stats = new StatsScreen(this);
-        stats.setVisibility(View.GONE);
-        root.addView(stats, new FrameLayout.LayoutParams(-1, -1));
         Sheet.init(root);
         setContentView(root);
+        syncNav();
         startUp();
+    }
+
+    void show(int t) {
+        if (t == 2) {
+            stats.open();
+        } else {
+            tab = t;
+            stats.setVisibility(View.GONE);
+            home.setVisibility(t == 0 ? View.VISIBLE : View.GONE);
+            lib.setVisibility(t == 1 ? View.VISIBLE : View.GONE);
+            if (t == 0) home.refresh();
+        }
+        syncNav();
+    }
+
+    void syncNav() {
+        if (nav == null || stats == null) return;
+        nav.select(stats.getVisibility() == View.VISIBLE ? 2 : tab);
+    }
+
+    void openGroup(MusicLibrary.Group g) {
+        show(1);
+        lib.open(g);
     }
 
     boolean hasAudio() {
@@ -86,6 +127,7 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
         if (Theme.skipScan && !MusicLibrary.all.isEmpty()) {
             Theme.skipScan = false;
             lib.refresh();
+            home.refresh();
             return;
         }
         Theme.skipScan = false;
@@ -97,6 +139,7 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
             runOnUiThread(() -> {
                 if (MusicLibrary.all.isEmpty()) lib.setMessage("No music found on this phone.");
                 else lib.refresh();
+                home.refresh();
                 batteryTip();
             });
         }).start();
@@ -112,7 +155,7 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
     }
 
     public void openStats() {
-        stats.open();
+        show(2);
     }
 
     public void openStyle() {
@@ -165,6 +208,7 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
             for (Track t : picked) ImagePicks.link(this, CoverLoader.songKey(t), shared);
             CoverLoader.clear();
             lib.refresh();
+            home.refresh();
             now.reset();
             Toast.makeText(this, "Picture set on " + picked.size() + " songs", Toast.LENGTH_SHORT).show();
         });
@@ -182,6 +226,7 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
             boolean ok = ImagePicks.save(this, u, pickKey);
             CoverLoader.clear();
             lib.refresh();
+            home.refresh();
             now.reset();
             if (!ok) Toast.makeText(this, "Couldn't use that picture", Toast.LENGTH_SHORT).show();
         } else if (req == 4) {
@@ -223,8 +268,10 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
 
     public void onBackPressed() {
         if (Sheet.isOpen()) Sheet.dismiss();
-        else if (stats.getVisibility() == View.VISIBLE) stats.onBack();
         else if (now.isOpen()) now.close();
-        else if (!lib.onBack()) super.onBackPressed();
+        else if (stats.getVisibility() == View.VISIBLE) stats.onBack();
+        else if (tab == 1) {
+            if (!lib.onBack()) show(0);
+        } else super.onBackPressed();
     }
 }
