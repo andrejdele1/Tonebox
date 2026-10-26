@@ -14,6 +14,7 @@ public class NowPlayingScreen extends FrameLayout {
     final Context ctx;
     final Runnable onLike;
     final LibraryScreen.Host host;
+    BgView bg;
     ImageView cover;
     TextView title, artist, cur, tot, sleepLabel;
     ImageButton heart, shuffleB, repeatB, play, sleepBtn, soundBtn;
@@ -184,6 +185,8 @@ public class NowPlayingScreen extends FrameLayout {
         el.topMargin = d(6);
         col.addView(ex, el);
 
+        bg = new BgView(c);
+        addView(bg, new FrameLayout.LayoutParams(-1, -1));
         addView(col, new FrameLayout.LayoutParams(-1, -1));
     }
 
@@ -219,6 +222,7 @@ public class NowPlayingScreen extends FrameLayout {
                 .withEndAction(() -> {
                     setVisibility(GONE);
                     setTranslationY(0);
+                    bg.setActive(false);
                 }).start();
     }
 
@@ -234,6 +238,17 @@ public class NowPlayingScreen extends FrameLayout {
         cur.setText(UiUtil.time(to));
     }
 
+    // the artist's picture (or the song's cover) for the "Artist" animated background
+    void loadBgPic(final Track t) {
+        final long id = t.id;
+        CoverLoader.pool.execute(() -> {
+            final Bitmap b = CoverLoader.get("artist:" + t.artist, t, 800);
+            CoverLoader.main.post(() -> {
+                if (shown == id) bg.setPicture(b);
+            });
+        });
+    }
+
     void refresh() {
         final Track t = PlayerState.current();
         if (t == null) return;
@@ -245,6 +260,8 @@ public class NowPlayingScreen extends FrameLayout {
             tot.setText(UiUtil.time(t.durationMs));
             cover.setBackgroundColor(UiUtil.hashColor(t.album));
             CoverLoader.load(cover, CoverLoader.albumKey(t), t, 900);
+            if (Beat.mode == 3) loadBgPic(t);
+            else bg.setPicture(null);
             final long id = t.id;
             CoverLoader.pool.execute(() -> {
                 Bitmap b = CoverLoader.get(CoverLoader.albumKey(t), t, 900);
@@ -261,6 +278,7 @@ public class NowPlayingScreen extends FrameLayout {
         Icons.set(repeatB, PlayerState.repeat == 2 ? Icons.REPEAT1 : Icons.REPEAT, PlayerState.repeat > 0 ? UiUtil.ACCENT : UiUtil.SUB);
         float sc = PlayerState.playing ? 1f : 0.9f;
         cover.animate().scaleX(sc).scaleY(sc).setDuration(220).start();
+        bg.setActive(isOpen() && PlayerState.playing);
     }
 
     void update() {
@@ -282,4 +300,4 @@ public class NowPlayingScreen extends FrameLayout {
         seek.setProgress(pos);
         cur.setText(UiUtil.time(pos));
     }
-}
+                    }
