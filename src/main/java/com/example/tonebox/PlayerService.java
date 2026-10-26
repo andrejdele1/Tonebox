@@ -123,6 +123,7 @@ public class PlayerService extends Service {
         PlayerState.sleepAfterSong = false;
         release();
         PlayerState.playing = false;
+        TbWidget.update(this, null);
         try { unregisterReceiver(noisy); } catch (Exception e) { }
         if (focus != null) am.abandonAudioFocusRequest(focus);
         session.release();
@@ -131,6 +132,7 @@ public class PlayerService extends Service {
 
     void release() {
         cancelFade();
+        Beat.detach();
         if (virt != null) { try { virt.release(); } catch (Exception e) { } virt = null; }
         if (mp != null) { try { mp.release(); } catch (Exception e) { } mp = null; }
         prepared = false;
@@ -178,6 +180,14 @@ public class PlayerService extends Service {
         } catch (Throwable e) {
             virt = null;
         }
+    }
+
+    // links the animated background to the music (only when "Follow the bass" is on)
+    public void applyBeat() {
+        try {
+            Beat.detach();
+            if (mp != null && prepared && Beat.real) Beat.attach(this, mp.getAudioSessionId());
+        } catch (Throwable e) { }
     }
 
     public void applySpeed() {
@@ -246,6 +256,7 @@ public class PlayerService extends Service {
                 m.start();
                 PlayerState.playing = true;
                 applySpeed();
+                applyBeat();
                 fade(1f, 250, null);
             } else {
                 PlayerState.playing = false;
@@ -356,6 +367,7 @@ public class PlayerService extends Service {
     void afterChange() {
         updateSession();
         updateNotif();
+        TbWidget.update(this, art);
         if (!PlayerState.playing) PlayLog.flush();
         PlayerState.notifyChanged();
     }
