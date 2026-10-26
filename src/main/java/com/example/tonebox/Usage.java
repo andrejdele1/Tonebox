@@ -43,10 +43,19 @@ public class Usage {
         sp.edit().putString("counts", sb.toString()).apply();
     }
 
+    // true when the library has at least 2 albums that aren't "Unknown album"
+    public static boolean realAlbums() {
+        int n = 0;
+        for (MusicLibrary.Group g : MusicLibrary.albums) {
+            if (!g.name.equals("Unknown album")) n++;
+        }
+        return n >= 2;
+    }
+
     public static List<MusicLibrary.Group> top(int limit) {
         List<MusicLibrary.Group> c = new ArrayList<>();
         c.addAll(Playlists.list);
-        c.addAll(MusicLibrary.albums);
+        if (realAlbums()) c.addAll(MusicLibrary.albums);
         c.addAll(MusicLibrary.artists);
         Collections.sort(c, (a, b) -> {
             int x = Integer.compare(count(b.key), count(a.key));
