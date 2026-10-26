@@ -115,16 +115,19 @@ public class DetailPage extends FrameLayout {
             }
         };
         adapter.mover = (pp, dir) -> move(pp, dir);
+        adapter.taps = new SongAdapter.Taps() {
+            public void tap(int pos) {
+                if (!editing && g != null && pos >= 0 && pos < adapter.items.size()) {
+                    PlayerState.start(ctx, adapter.items, pos, g.key);
+                }
+            }
+            public void hold(View v, int pos) {
+                if (!editing && pos >= 0 && pos < adapter.items.size()) {
+                    adapter.menu(v, adapter.items.get(pos));
+                }
+            }
+        };
         list.setAdapter(adapter);
-        list.setOnItemClickListener((a, v, pos, id) -> {
-            int i = pos - list.getHeaderViewsCount();
-            if (i >= 0 && i < adapter.items.size()) PlayerState.start(ctx, adapter.items, i, g.key);
-        });
-        list.setOnItemLongClickListener((a, v, pos, id) -> {
-            int i = pos - list.getHeaderViewsCount();
-            if (i >= 0 && i < adapter.items.size() && !editing) adapter.menu(v, adapter.items.get(i));
-            return true;
-        });
         addView(list, new FrameLayout.LayoutParams(-1, -1));
 
         ImageButton back = Icons.button(c, Icons.BACK, 44, 0xFFFFFFFF);
@@ -303,4 +306,4 @@ public class DetailPage extends FrameLayout {
         }
         Sheet.menu(ctx, "Sort", o);
     }
-                             }
+}
