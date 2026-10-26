@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.os.SystemClock;
 import android.view.Gravity;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -72,10 +73,37 @@ public class SoundPanel {
         });
         TextView note = UiUtil.tv(c, "Slide for strength. Works best with headphones or earbuds; some phones ignore it on the speaker.", 12, UiUtil.SUB, false);
         note.setSingleLine(false);
-        note.setPadding(0, UiUtil.dp(c, 12), 0, UiUtil.dp(c, 12));
+        note.setPadding(0, UiUtil.dp(c, 12), 0, UiUtil.dp(c, 8));
         body.addView(note);
+
+        TextView sh = UiUtil.tv(c, "Playback speed", 16, UiUtil.TEXT, false);
+        sh.setPadding(0, UiUtil.dp(c, 8), 0, UiUtil.dp(c, 8));
+        body.addView(sh);
+        final float[] vals = {0.75f, 1f, 1.25f, 1.5f, 2f};
+        String[] labs = {"0.75x", "1x", "1.25x", "1.5x", "2x"};
+        final TextView[] sp = new TextView[5];
+        LinearLayout sr = new LinearLayout(c);
+        for (int i = 0; i < 5; i++) {
+            final int idx = i;
+            sp[i] = UiUtil.pill(c, labs[i]);
+            UiUtil.selectPill(sp[i], Math.abs(PlayerState.speed - vals[i]) < 0.01f);
+            sp[i].setOnClickListener(x -> {
+                PlayerState.setSpeed(vals[idx]);
+                for (int k = 0; k < 5; k++) UiUtil.selectPill(sp[k], k == idx);
+            });
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, -2);
+            pl.rightMargin = UiUtil.dp(c, 8);
+            sr.addView(sp[i], pl);
+        }
+        HorizontalScrollView hs = new HorizontalScrollView(c);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(sr);
+        body.addView(hs);
+
         TextView done = Sheet.button(c, "Done", true, false);
         done.setOnClickListener(x -> Sheet.close(true));
-        body.addView(done, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, -2);
+        dl.topMargin = UiUtil.dp(c, 14);
+        body.addView(done, dl);
     }
 }
