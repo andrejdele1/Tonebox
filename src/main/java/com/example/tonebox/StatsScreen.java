@@ -164,7 +164,7 @@ public class StatsScreen extends FrameLayout {
             addPic(c4, s.track != null ? CoverLoader.albumKey(s.track) : "song:" + s.id, s.track, false);
             put(right, c4);
         }
-        if (!cur.albums.isEmpty()) {
+        if (!cur.albums.isEmpty() && Usage.realAlbums()) {
             Stats.Item b = cur.albums.get(0);
             LinearLayout c5 = card("Top album", x -> rank.show(cur, 2));
             c5.addView(UiUtil.tv(ctx, b.title, 20, UiUtil.TEXT, true));
@@ -218,4 +218,4 @@ public class StatsScreen extends FrameLayout {
         row.setLayoutParams(lp);
         return row;
     }
-                                         }
+}
