@@ -34,6 +34,8 @@ public class DetailPage extends FrameLayout {
 
     boolean isAlbum() { return g != null && g.key != null && g.key.startsWith("album:"); }
 
+    boolean smart() { return g != null && g.key != null && g.key.startsWith("smart:"); }
+
     public DetailPage(Context c, LibraryScreen.Host host, Runnable onBack, Runnable onChanged) {
         super(c);
         this.ctx = c;
@@ -75,6 +77,7 @@ public class DetailPage extends FrameLayout {
         ImageButton play = Icons.button(c, Icons.PLAY, 64, UiUtil.ON_ACCENT);
         play.setBackground(UiUtil.rounded(UiUtil.ACCENT, d(32)));
         play.setOnClickListener(x -> PlayerState.start(ctx, adapter.items, 0, g.key));
+        Motion.press(play);
         act.addView(play, new LinearLayout.LayoutParams(d(64), d(64)));
         header.addView(act, new LinearLayout.LayoutParams(-1, -2));
 
@@ -192,11 +195,15 @@ public class DetailPage extends FrameLayout {
 
     public void refresh() {
         if (g == null) return;
-        if (!g.liked && !g.playlist) {
+        if (smart()) {
+            MusicLibrary.Group n = Smart.find(g.key);
+            if (n != null) g = n;
+        } else if (!g.liked && !g.playlist) {
             MusicLibrary.Group n = MusicLibrary.find(g.key);
             if (n == null) { onBack.run(); return; }
             g = n;
         }
+        boolean sm = smart();
         boolean canEdit = g.playlist || isAlbum();
         List<Track> l = g.liked ? MusicLibrary.likedTracks() : new ArrayList<>(g.tracks);
         if (sortMode == 1) MusicLibrary.sortTracks(l, 1);
@@ -212,8 +219,8 @@ public class DetailPage extends FrameLayout {
         addBtn.setVisibility(g.playlist ? VISIBLE : GONE);
         editBtn.setVisibility(canEdit ? VISIBLE : GONE);
         multiBtn.setVisibility(g.playlist ? VISIBLE : GONE);
-        nameBtn.setVisibility(g.liked ? GONE : VISIBLE);
-        picBtn.setVisibility(g.playlist || g.liked ? GONE : VISIBLE);
+        nameBtn.setVisibility(g.liked || sm ? GONE : VISIBLE);
+        picBtn.setVisibility(g.playlist || g.liked || sm ? GONE : VISIBLE);
         editBtn.setText(editing ? "Done" : "Edit");
         note.setText(l.isEmpty() ? (g.playlist ? "This playlist is empty. Tap Add to put songs in it." : "Nothing here yet.") : "");
         note.setVisibility(l.isEmpty() ? VISIBLE : GONE);
@@ -223,6 +230,10 @@ public class DetailPage extends FrameLayout {
             pic.setTag(null);
             pic.setImageDrawable(null);
             pic.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF6D5BFF, 0xFF3EC6FF}));
+        } else if (sm) {
+            pic.setTag(null);
+            pic.setBackground(null);
+            pic.setImageDrawable(Covers.gen(g.name));
         } else {
             pic.setBackgroundColor(UiUtil.hashColor(g.name));
             CoverLoader.load(pic, g.key, first, 700);
@@ -234,6 +245,10 @@ public class DetailPage extends FrameLayout {
         final int my = ++token;
         if (g.liked) {
             header.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Theme.tint(0xFF4B3FD0), UiUtil.BG}));
+            return;
+        }
+        if (smart()) {
+            header.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Theme.tint(Covers.color(g.name)), UiUtil.BG}));
             return;
         }
         final String key = g.key;
