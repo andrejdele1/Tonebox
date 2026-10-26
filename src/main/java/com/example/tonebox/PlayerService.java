@@ -26,8 +26,10 @@ public class PlayerService extends Service {
     NotificationManager nm;
     Bitmap art;
     Virtualizer virt;
+    float vol = 1f;
+    Runnable fadeTask;
     final Handler handler = new Handler(Looper.getMainLooper());
-    final Runnable sleepRun = () -> { PlayerState.sleepAt = 0; pause(); };
+    final Runnable sleepRun = () -> { PlayerState.sleepAt = 0; pause(6000); };
     final Runnable ticker = new Runnable() {
         public void run() {
             PlayLog.tick(PlayerState.playing);
@@ -40,7 +42,7 @@ public class PlayerService extends Service {
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
 
     final BroadcastReceiver noisy = new BroadcastReceiver() {
-        public void onReceive(Context c, Intent i) { if (PlayerState.playing) pause(); }
+        public void onReceive(Context c, Intent i) { if (PlayerState.playing) pause(0); }
     };
 
     final AudioManager.OnAudioFocusChangeListener focusListener = ch -> {
@@ -51,8 +53,12 @@ public class PlayerService extends Service {
             resumeOnGain = PlayerState.playing;
             pause();
         } else if (ch == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+            cancelFade();
+            vol = 0.3f;
             if (mp != null) mp.setVolume(0.3f, 0.3f);
         } else if (ch == AudioManager.AUDIOFOCUS_GAIN) {
+            cancelFade();
+            vol = 1f;
             if (mp != null) mp.setVolume(1f, 1f);
             if (resumeOnGain) { resumeOnGain = false; resume(); }
         }
@@ -124,9 +130,40 @@ public class PlayerService extends Service {
     }
 
     void release() {
+        cancelFade();
         if (virt != null) { try { virt.release(); } catch (Exception e) { } virt = null; }
         if (mp != null) { try { mp.release(); } catch (Exception e) { } mp = null; }
         prepared = false;
+    }
+
+    void cancelFade() {
+        if (fadeTask != null) {
+            handler.removeCallbacks(fadeTask);
+            fadeTask = null;
+        }
+    }
+
+    // smooth volume change; ms = 0 does it instantly
+    void fade(final float to, final int ms, final Runnable end) {
+        cancelFade();
+        final float from = vol;
+        final long t0 = SystemClock.uptimeMillis();
+        fadeTask = new Runnable() {
+            public void run() {
+                float f = ms <= 0 ? 1f : Math.min(1f, (SystemClock.uptimeMillis() - t0) / (float) ms);
+                vol = from + (to - from) * f;
+                try {
+                    if (mp != null) mp.setVolume(vol, vol);
+                } catch (Exception e) { }
+                if (f < 1f) {
+                    handler.postDelayed(this, 30);
+                } else {
+                    fadeTask = null;
+                    if (end != null) end.run();
+                }
+            }
+        };
+        fadeTask.run();
     }
 
     public void applyFx() {
@@ -141,6 +178,16 @@ public class PlayerService extends Service {
         } catch (Throwable e) {
             virt = null;
         }
+    }
+
+    public void applySpeed() {
+        try {
+            if (mp != null && prepared && PlayerState.playing) {
+                PlaybackParams pp = mp.getPlaybackParams();
+                pp.setSpeed(PlayerState.speed);
+                mp.setPlaybackParams(pp);
+            }
+        } catch (Exception e) { }
     }
 
     void setSleep(int min) {
@@ -178,6 +225,7 @@ public class PlayerService extends Service {
         final Track t = PlayerState.current();
         if (t == null) { stopSelf(); return; }
         release();
+        vol = 1f;
         art = null;
         mp = new MediaPlayer();
         mp.setAudioAttributes(attrs);
@@ -192,8 +240,14 @@ public class PlayerService extends Service {
         mp.setOnPreparedListener(m -> {
             prepared = true;
             errors = 0;
-            if (getFocus()) { m.setVolume(1f, 1f); m.start(); PlayerState.playing = true; }
-            else {
+            if (getFocus()) {
+                vol = 0f;
+                m.setVolume(0f, 0f);
+                m.start();
+                PlayerState.playing = true;
+                applySpeed();
+                fade(1f, 250, null);
+            } else {
                 PlayerState.playing = false;
                 toast("Another app is using the audio");
             }
@@ -240,13 +294,40 @@ public class PlayerService extends Service {
             return;
         }
         if (!getFocus()) return;
+        cancelFade();
+        boolean audible = false;
+        try {
+            audible = mp.isPlaying();
+        } catch (Exception e) { }
+        if (!audible) {
+            vol = 0f;
+            mp.setVolume(0f, 0f);
+        }
         mp.start();
         PlayerState.playing = true;
+        applySpeed();
+        fade(1f, 250, null);
         afterChange();
     }
 
-    void pause() {
-        if (mp != null && prepared && PlayerState.playing) mp.pause();
+    void pause() { pause(220); }
+
+    void pause(final int ms) {
+        final MediaPlayer m = mp;
+        if (m != null && prepared && PlayerState.playing) {
+            PlayerState.playing = false;
+            afterChange();
+            fade(0f, ms, () -> {
+                try {
+                    if (mp == m && prepared) m.pause();
+                } catch (Exception e) { }
+                vol = 1f;
+                try {
+                    if (mp == m) m.setVolume(1f, 1f);
+                } catch (Exception e) { }
+            });
+            return;
+        }
         PlayerState.playing = false;
         afterChange();
     }
@@ -324,4 +405,4 @@ public class PlayerService extends Service {
         PendingIntent pi = PendingIntent.getService(this, a.hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Action.Builder(Icon.createWithResource(this, ic), label, pi).build();
     }
-            }
+}
