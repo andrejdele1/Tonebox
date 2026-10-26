@@ -32,6 +32,7 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
         super.onCreate(b);
         MusicLibrary.sp = getSharedPreferences("tonebox", 0);
         Theme.load(this, MusicLibrary.sp);
+        Beat.load(MusicLibrary.sp);
         Edits.init(this);
         PlayerState.loadFx(MusicLibrary.sp);
         CoverLoader.init(this);
@@ -118,6 +119,12 @@ public class MainActivity extends Activity implements LibraryScreen.Host {
 
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
+        if (code == 6) {
+            boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
+            Beat.setReal(ok);
+            Toast.makeText(this, ok ? "The background now follows the bass" : "No permission, so it keeps a steady beat", Toast.LENGTH_LONG).show();
+            return;
+        }
         if (code != 1) return;
         if (hasAudio()) loadLibrary();
         else lib.setMessage("Music access was denied.\nAllow it in Settings > Apps > Tonebox > Permissions.");
