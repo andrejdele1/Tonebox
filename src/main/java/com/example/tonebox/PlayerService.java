@@ -324,4 +324,4 @@ public class PlayerService extends Service {
         PendingIntent pi = PendingIntent.getService(this, a.hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Action.Builder(Icon.createWithResource(this, ic), label, pi).build();
     }
-}
+            }
