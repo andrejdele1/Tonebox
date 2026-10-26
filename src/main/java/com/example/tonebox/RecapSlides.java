@@ -79,7 +79,7 @@ public class RecapSlides {
             s.picKey = "artist:" + it.title;
             s.round = true;
         }
-        if (!st.albums.isEmpty()) {
+        if (!st.albums.isEmpty() && Usage.realAlbums()) {
             Stats.Item it = st.albums.get(0);
             s = add(l, "Your top album");
             s.big = it.title;
