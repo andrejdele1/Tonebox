@@ -5,30 +5,16 @@ import android.content.*;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Icon;
 import android.media.*;
-import android.media.audiofx.Virtualizer;
 import android.media.session.*;
 import android.os.*;
-import android.widget.Toast;
 
-public class PlayerService extends Service {
+public class PlayerService extends PlayerBase {
     public static final String A_PLAY = "tb.play", A_TOGGLE = "tb.toggle", A_NEXT = "tb.next",
             A_PREV = "tb.prev", A_SLEEP = "tb.sleep";
     static final String CH = "tonebox";
     static final int NID = 7;
     public static PlayerService inst;
 
-    MediaPlayer mp;
-    boolean prepared, resumeOnGain;
-    int errors;
-    MediaSession session;
-    AudioManager am;
-    AudioFocusRequest focus;
-    NotificationManager nm;
-    Bitmap art;
-    Virtualizer virt;
-    float vol = 1f;
-    Runnable fadeTask;
-    final Handler handler = new Handler(Looper.getMainLooper());
     final Runnable sleepRun = () -> { PlayerState.sleepAt = 0; pause(6000); };
     final Runnable ticker = new Runnable() {
         public void run() {
@@ -36,10 +22,15 @@ public class PlayerService extends Service {
             handler.postDelayed(this, 1000);
         }
     };
-
-    final AudioAttributes attrs = new AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
+    final Runnable nextListener = () -> prepareNext();
+    final Runnable watch = new Runnable() {
+        public void run() {
+            try {
+                checkCross();
+            } catch (Exception e) { }
+            handler.postDelayed(this, 250);
+        }
+    };
 
     final BroadcastReceiver noisy = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) { if (PlayerState.playing) pause(0); }
@@ -64,12 +55,6 @@ public class PlayerService extends Service {
         }
     };
 
-    void toast(String s) {
-        try {
-            Toast.makeText(this, s, Toast.LENGTH_LONG).show();
-        } catch (Exception e) { }
-    }
-
     public void onCreate() {
         super.onCreate();
         inst = this;
@@ -78,8 +63,13 @@ public class PlayerService extends Service {
         am = (AudioManager) getSystemService(AUDIO_SERVICE);
         nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         nm.createNotificationChannel(new NotificationChannel(CH, "Playback", NotificationManager.IMPORTANCE_LOW));
-        session = new MediaSession(this, "Tonebox");
-        session.setCallback(new MediaSession.Callback() {
+        try {
+            session = am.generateAudioSessionId();
+        } catch (Exception e) {
+            session = 0;
+        }
+        mediaSession = new MediaSession(this, "Tonebox");
+        mediaSession.setCallback(new MediaSession.Callback() {
             public void onPlay() { resume(); }
             public void onPause() { pause(); }
             public void onStop() { pause(); }
@@ -87,9 +77,11 @@ public class PlayerService extends Service {
             public void onSkipToPrevious() { skip(false); }
             public void onSeekTo(long p) { seek((int) p); }
         });
-        session.setActive(true);
+        mediaSession.setActive(true);
         registerReceiver(noisy, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        PlayerState.listeners.add(nextListener);
         handler.postDelayed(ticker, 1000);
+        handler.postDelayed(watch, 250);
     }
 
     public int onStartCommand(Intent i, int flags, int id) {
@@ -116,8 +108,10 @@ public class PlayerService extends Service {
 
     public void onDestroy() {
         inst = null;
+        PlayerState.listeners.remove(nextListener);
         handler.removeCallbacks(sleepRun);
         handler.removeCallbacks(ticker);
+        handler.removeCallbacks(watch);
         PlayLog.flush();
         PlayerState.sleepAt = 0;
         PlayerState.sleepAfterSong = false;
@@ -126,78 +120,8 @@ public class PlayerService extends Service {
         TbWidget.update(this, null);
         try { unregisterReceiver(noisy); } catch (Exception e) { }
         if (focus != null) am.abandonAudioFocusRequest(focus);
-        session.release();
+        mediaSession.release();
         super.onDestroy();
-    }
-
-    void release() {
-        cancelFade();
-        Beat.detach();
-        if (virt != null) { try { virt.release(); } catch (Exception e) { } virt = null; }
-        if (mp != null) { try { mp.release(); } catch (Exception e) { } mp = null; }
-        prepared = false;
-    }
-
-    void cancelFade() {
-        if (fadeTask != null) {
-            handler.removeCallbacks(fadeTask);
-            fadeTask = null;
-        }
-    }
-
-    // smooth volume change; ms = 0 does it instantly
-    void fade(final float to, final int ms, final Runnable end) {
-        cancelFade();
-        final float from = vol;
-        final long t0 = SystemClock.uptimeMillis();
-        fadeTask = new Runnable() {
-            public void run() {
-                float f = ms <= 0 ? 1f : Math.min(1f, (SystemClock.uptimeMillis() - t0) / (float) ms);
-                vol = from + (to - from) * f;
-                try {
-                    if (mp != null) mp.setVolume(vol, vol);
-                } catch (Exception e) { }
-                if (f < 1f) {
-                    handler.postDelayed(this, 30);
-                } else {
-                    fadeTask = null;
-                    if (end != null) end.run();
-                }
-            }
-        };
-        fadeTask.run();
-    }
-
-    public void applyFx() {
-        try {
-            if (!PlayerState.virtOn || mp == null) {
-                if (virt != null) { virt.release(); virt = null; }
-                return;
-            }
-            if (virt == null) virt = new Virtualizer(0, mp.getAudioSessionId());
-            virt.setStrength((short) PlayerState.virtStrength);
-            virt.setEnabled(true);
-        } catch (Throwable e) {
-            virt = null;
-        }
-    }
-
-    // links the animated background to the music (only when "Follow the bass" is on)
-    public void applyBeat() {
-        try {
-            Beat.detach();
-            if (mp != null && prepared && Beat.real) Beat.attach(this, mp.getAudioSessionId());
-        } catch (Throwable e) { }
-    }
-
-    public void applySpeed() {
-        try {
-            if (mp != null && prepared && PlayerState.playing) {
-                PlaybackParams pp = mp.getPlaybackParams();
-                pp.setSpeed(PlayerState.speed);
-                mp.setPlaybackParams(pp);
-            }
-        } catch (Exception e) { }
     }
 
     void setSleep(int min) {
@@ -221,6 +145,15 @@ public class PlayerService extends Service {
         return am.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
     }
 
+    void loadArt(final Track t) {
+        CoverLoader.pool.execute(() -> {
+            final Bitmap b = CoverLoader.get(CoverLoader.albumKey(t), t, 512);
+            CoverLoader.main.post(() -> {
+                if (PlayerState.current() == t && inst == this) { art = b; afterChange(); }
+            });
+        });
+    }
+
     void playCurrent() {
         try {
             play0();
@@ -237,16 +170,14 @@ public class PlayerService extends Service {
         release();
         vol = 1f;
         art = null;
-        mp = new MediaPlayer();
-        mp.setAudioAttributes(attrs);
-        mp.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
-        applyFx();
         try {
-            mp.setDataSource(this, t.uri);
+            mp = newPlayer(t);
+            mp.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
         } catch (Exception e) {
             onBad();
             return;
         }
+        applyFx();
         mp.setOnPreparedListener(m -> {
             prepared = true;
             errors = 0;
@@ -271,12 +202,7 @@ public class PlayerService extends Service {
         MusicLibrary.played(t);
         PlayLog.start(t);
         afterChange();
-        CoverLoader.pool.execute(() -> {
-            final Bitmap b = CoverLoader.get(CoverLoader.albumKey(t), t, 512);
-            CoverLoader.main.post(() -> {
-                if (PlayerState.current() == t && inst == this) { art = b; afterChange(); }
-            });
-        });
+        loadArt(t);
     }
 
     void onBad() {
@@ -295,6 +221,11 @@ public class PlayerService extends Service {
             return;
         }
         if (PlayerState.repeat == 2 && mp != null) { mp.seekTo(0); mp.start(); return; }
+        finishCross(false);
+        if (linked && nextMp != null && nextReady && nextTrack != null && nextTrack == upcoming()) {
+            promote();
+            return;
+        }
         if (PlayerState.next()) playCurrent();
         else { PlayerState.playing = false; afterChange(); }
     }
@@ -324,6 +255,7 @@ public class PlayerService extends Service {
     void pause() { pause(220); }
 
     void pause(final int ms) {
+        finishCross(false);
         final MediaPlayer m = mp;
         if (m != null && prepared && PlayerState.playing) {
             PlayerState.playing = false;
@@ -381,12 +313,12 @@ public class PlayerService extends Service {
                     .putString(MediaMetadata.METADATA_KEY_ALBUM, t.album)
                     .putLong(MediaMetadata.METADATA_KEY_DURATION, t.durationMs);
             if (art != null) mb.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
-            session.setMetadata(mb.build());
+            mediaSession.setMetadata(mb.build());
         }
         int st = PlayerState.playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
         long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
                 | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO;
-        session.setPlaybackState(new PlaybackState.Builder().setActions(actions).setState(st, pos(), 1f).build());
+        mediaSession.setPlaybackState(new PlaybackState.Builder().setActions(actions).setState(st, pos(), 1f).build());
     }
 
     void updateNotif() {
@@ -398,23 +330,4 @@ public class PlayerService extends Service {
     Notification buildNotif() {
         Track t = PlayerState.current();
         Notification.Builder b = new Notification.Builder(this, CH)
-                .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle(t == null ? "Tonebox" : t.title)
-                .setContentText(t == null ? "" : t.artistRaw)
-                .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE))
-                .setOnlyAlertOnce(true)
-                .setVisibility(Notification.VISIBILITY_PUBLIC);
-        if (art != null) b.setLargeIcon(art);
-        b.addAction(act(android.R.drawable.ic_media_previous, "Previous", A_PREV));
-        b.addAction(act(PlayerState.playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, "Play/Pause", A_TOGGLE));
-        b.addAction(act(android.R.drawable.ic_media_next, "Next", A_NEXT));
-        b.setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2));
-        return b.build();
-    }
-
-    Notification.Action act(int ic, String label, String a) {
-        Intent i = new Intent(this, PlayerService.class).setAction(a);
-        PendingIntent pi = PendingIntent.getService(this, a.hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        return new Notification.Action.Builder(Icon.createWithResource(this, ic), label, pi).build();
-    }
-    }
+                .setSmallIcon(android.R.drawa
