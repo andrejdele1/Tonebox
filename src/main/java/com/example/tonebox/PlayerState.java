@@ -16,6 +16,7 @@ public class PlayerState {
     public static boolean virtOn = false;
     public static int virtStrength = 700;
     public static float speed = 1f;
+    public static int trans = 1; // 0 off, 1 gapless, 3 / 6 / 10 = crossfade seconds
     public static final List<Runnable> listeners = new ArrayList<>();
 
     public static Track current() {
@@ -141,6 +142,7 @@ public class PlayerState {
         virtOn = sp.getBoolean("virt_on", false);
         virtStrength = sp.getInt("virt_str", 700);
         speed = sp.getFloat("speed", 1f);
+        trans = sp.getInt("trans", 1);
     }
 
     public static void setFx(boolean on, int strength) {
@@ -158,4 +160,10 @@ public class PlayerState {
         if (PlayerService.inst != null) PlayerService.inst.applySpeed();
         notifyChanged();
     }
-            }
+
+    public static void setTrans(int v) {
+        trans = v;
+        if (MusicLibrary.sp != null) MusicLibrary.sp.edit().putInt("trans", v).apply();
+        if (PlayerService.inst != null) PlayerService.inst.applyTrans();
+    }
+}
