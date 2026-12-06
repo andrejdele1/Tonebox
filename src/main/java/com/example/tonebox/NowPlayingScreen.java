@@ -29,7 +29,9 @@ public class NowPlayingScreen extends FrameLayout {
     SeekBar seek;
     boolean dragging, lastFx;
     long shown = -1;
+    long bgStamp = -2;
     int applied = -1;
+    int bgSkin = -1;
     String lastSleep = "?";
     ObjectAnimator spin;
     final Runnable listener = this::refresh;
@@ -250,6 +252,8 @@ public class NowPlayingScreen extends FrameLayout {
     void applySkin() {
         int s = Skin.cur();
         applied = s;
+        bgSkin = -1;
+        bgStamp = -2;
         if (spin != null) {
             spin.cancel();
             spin = null;
@@ -284,7 +288,7 @@ public class NowPlayingScreen extends FrameLayout {
 
     void style(int s) {
         boolean c0 = s == 0;
-        title.setTextSize(c0 ? 22 : 17);
+        title.setTextSize(c0 ? 22 : (s == 1 ? 19 : 17));
         artist.setTextSize(c0 ? 15 : 13);
         int gv = c0 ? (Gravity.START | Gravity.TOP) : Gravity.CENTER;
         title.setGravity(gv);
@@ -309,6 +313,34 @@ public class NowPlayingScreen extends FrameLayout {
         UiUtil.clip(cover, false, d(s == 2 ? 90 : 16));
         cover.setRotation(s == 4 ? -3f : 0f);
         play.setBackground(UiUtil.rounded(UiUtil.ACCENT, d(s == 1 ? 10 : 36)));
+    }
+
+    // loads (or clears) the person's own background picture for the current style
+    void syncBackdrop() {
+        final int s = Skin.cur();
+        if (s == 0) {
+            if (bgSkin != 0) {
+                scene.setBackdrop(null);
+                bgSkin = 0;
+            }
+            return;
+        }
+        final String key = "skinbg:" + s;
+        java.io.File f = ImagePicks.file(ctx, key);
+        long stamp = f.exists() ? f.lastModified() : 0;
+        if (stamp == bgStamp && bgSkin == s) return;
+        bgStamp = stamp;
+        bgSkin = s;
+        if (stamp == 0) {
+            scene.setBackdrop(null);
+            return;
+        }
+        CoverLoader.pool.execute(() -> {
+            final Bitmap b = CoverLoader.get(key, null, 1400);
+            CoverLoader.main.post(() -> {
+                if (Skin.cur() == s) scene.setBackdrop(b);
+            });
+        });
     }
 
     void syncSpin() {
@@ -389,6 +421,7 @@ public class NowPlayingScreen extends FrameLayout {
 
     void refresh() {
         if (applied != Skin.cur()) applySkin();
+        syncBackdrop();
         final Track t = PlayerState.current();
         if (t == null) return;
         final boolean classic = Skin.cur() == 0;
@@ -445,4 +478,4 @@ public class NowPlayingScreen extends FrameLayout {
         seek.setProgress(pos);
         cur.setText(UiUtil.time(pos));
     }
-    }
+}
