@@ -108,7 +108,49 @@ public class StylePanel {
         hs.addView(mr);
         col.addView(hs);
 
-        col.addView(lab(act, "PLAYER BACKGROUND"));
+        col.addView(lab(act, "PLAYER STYLE"));
+        HorizontalScrollView ss = new HorizontalScrollView(act);
+        ss.setHorizontalScrollBarEnabled(false);
+        LinearLayout sr = new LinearLayout(act);
+        final TextView[] skp = new TextView[Skin.NAMES.length];
+        for (int i = 0; i < Skin.NAMES.length; i++) {
+            final int idx = i;
+            skp[i] = UiUtil.pill(act, Skin.NAMES[i]);
+            UiUtil.selectPill(skp[i], Skin.cur() == i);
+            skp[i].setOnClickListener(x -> {
+                Skin.set(idx);
+                for (int k = 0; k < skp.length; k++) UiUtil.selectPill(skp[k], k == idx);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.rightMargin = UiUtil.dp(act, 8);
+            sr.addView(skp[i], lp);
+        }
+        ss.addView(sr);
+        col.addView(ss);
+
+        col.addView(lab(act, "MOTION"));
+        LinearLayout mo = new LinearLayout(act);
+        final TextView mfull = UiUtil.pill(act, "Full motion");
+        final TextView mred = UiUtil.pill(act, "Reduce motion");
+        UiUtil.selectPill(mfull, !Skin.reduce());
+        UiUtil.selectPill(mred, Skin.reduce());
+        mfull.setOnClickListener(x -> {
+            Skin.setReduce(false);
+            UiUtil.selectPill(mfull, true);
+            UiUtil.selectPill(mred, false);
+        });
+        mred.setOnClickListener(x -> {
+            Skin.setReduce(true);
+            UiUtil.selectPill(mfull, false);
+            UiUtil.selectPill(mred, true);
+        });
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2);
+        ml.rightMargin = UiUtil.dp(act, 8);
+        mo.addView(mfull, ml);
+        mo.addView(mred, ml);
+        col.addView(mo);
+
+        col.addView(lab(act, "CLASSIC PLAYER BACKGROUND"));
         HorizontalScrollView bs = new HorizontalScrollView(act);
         bs.setHorizontalScrollBarEnabled(false);
         LinearLayout br = new LinearLayout(act);
