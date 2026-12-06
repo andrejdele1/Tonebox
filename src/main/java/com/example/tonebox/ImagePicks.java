@@ -90,28 +90,42 @@ public class ImagePicks {
         own(c, key).delete();
     }
 
+    // "skinbg:<n>" keys are full-screen backgrounds for the player styles: kept big and not cropped square
     public static boolean save(Context c, Uri u, String key) {
         try {
             dropAlias(c, key);
+            boolean bg = key.startsWith("skinbg:");
+            int limit = bg ? 1400 : 600;
             InputStream in = c.getContentResolver().openInputStream(u);
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
             BitmapFactory.decodeStream(in, null, o);
             in.close();
-            o.inSampleSize = CoverLoader.sample(o.outWidth, o.outHeight, 600);
+            o.inSampleSize = CoverLoader.sample(o.outWidth, o.outHeight, limit);
             o.inJustDecodeBounds = false;
             in = c.getContentResolver().openInputStream(u);
             Bitmap b = BitmapFactory.decodeStream(in, null, o);
             in.close();
             if (b == null) return false;
-            int m = Math.min(b.getWidth(), b.getHeight());
-            Bitmap sq = Bitmap.createBitmap(b, (b.getWidth() - m) / 2, (b.getHeight() - m) / 2, m, m);
-            int out = Math.min(512, m);
-            Bitmap fin = Bitmap.createScaledBitmap(sq, out, out, true);
+            Bitmap fin;
+            if (bg) {
+                float sc = Math.min(1f, 1600f / Math.max(b.getWidth(), b.getHeight()));
+                if (sc < 1f) {
+                    fin = Bitmap.createScaledBitmap(b, Math.max(1, (int) (b.getWidth() * sc)),
+                            Math.max(1, (int) (b.getHeight() * sc)), true);
+                } else {
+                    fin = b;
+                }
+            } else {
+                int m = Math.min(b.getWidth(), b.getHeight());
+                Bitmap sq = Bitmap.createBitmap(b, (b.getWidth() - m) / 2, (b.getHeight() - m) / 2, m, m);
+                int out = Math.min(512, m);
+                fin = Bitmap.createScaledBitmap(sq, out, out, true);
+            }
             File f = own(c, key);
             f.getParentFile().mkdirs();
             FileOutputStream fo = new FileOutputStream(f);
-            fin.compress(Bitmap.CompressFormat.JPEG, 88, fo);
+            fin.compress(Bitmap.CompressFormat.JPEG, bg ? 85 : 88, fo);
             fo.close();
             return true;
         } catch (Throwable e) {
