@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -16,36 +17,60 @@ import android.widget.*;
 public class StylePanel {
     static int pMode, pAccent;
 
+    static final int[] COLORS = {
+            0xFFFF5252, 0xFFFF6B35, 0xFFFFA726, 0xFFFFD740, 0xFFB2FF59, 0xFF2ECC71,
+            0xFF1DE9B6, 0xFF26C6DA, 0xFF40C4FF, 0xFF448AFF, 0xFF7C4DFF, 0xFF8B6CFF,
+            0xFFE040FB, 0xFFFF4FA0, 0xFFFF80AB, 0xFFFF1744, 0xFFB388FF, 0xFFFFE082,
+            0xFFFFFFFF, 0xFFB0BEC5, 0xFF8D6E63, 0xFFA5D6A7, 0xFF90CAF9, 0xFFF48FB1};
+
     static class Ui {
         Activity a;
-        SeekBar h, s, v;
+        ColorWheel wheel;
+        SeekBar v;
         EditText hex;
-        View dot;
-        TextView sample, warn;
+        View dot, headDot;
+        TextView sample, warn, headHex;
+        View[] sw = new View[COLORS.length];
         TextView[] modes = new TextView[4];
         boolean lock;
 
-        void set(int color, boolean fromHex, boolean fromSliders) {
+        // src: 0 = preset or start, 1 = typed hex, 2 = wheel, 3 = brightness slider
+        void set(int color, int src) {
             pAccent = color | 0xFF000000;
             lock = true;
             float[] f = new float[3];
             Color.colorToHSV(pAccent, f);
-            if (!fromSliders) {
-                h.setProgress((int) f[0]);
-                s.setProgress((int) (f[1] * 100));
+            if (src == 0 || src == 1) {
+                wheel.setHsv(f[0], f[1], f[2]);
                 v.setProgress((int) (f[2] * 100));
+            } else if (src == 3) {
+                wheel.setValue(v.getProgress() / 100f);
             }
-            if (!fromHex) hex.setText(String.format("#%06X", pAccent & 0xFFFFFF));
+            String code = String.format("#%06X", pAccent & 0xFFFFFF);
+            if (src != 1) hex.setText(code);
             lock = false;
+            headHex.setText(code);
             dot.setBackground(UiUtil.rounded(pAccent, UiUtil.dp(a, 18)));
+            headDot.setBackground(UiUtil.rounded(pAccent, UiUtil.dp(a, 16)));
             sample.setBackground(UiUtil.rounded(pAccent, UiUtil.dp(a, 20)));
             sample.setTextColor(Theme.onColor(pAccent));
+            for (int i = 0; i < sw.length; i++) {
+                if (sw[i] != null) sw[i].setBackground(swatch(a, COLORS[i], (COLORS[i] | 0xFF000000) == pAccent));
+            }
             check();
         }
 
         void check() {
             warn.setVisibility(Theme.lowContrast(pAccent, Theme.resolve(a, pMode)) ? View.VISIBLE : View.GONE);
         }
+    }
+
+    static GradientDrawable swatch(Activity a, int color, boolean sel) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(UiUtil.dp(a, 20));
+        if (sel) g.setStroke(UiUtil.dp(a, 3), 0xFFFFFFFF);
+        return g;
     }
 
     static Integer parseHex(String in) {
@@ -128,6 +153,33 @@ public class StylePanel {
         ss.addView(sr);
         col.addView(ss);
 
+        col.addView(lab(act, "YOUR OWN BACKGROUND FOR THE STYLE ABOVE"));
+        LinearLayout cb = new LinearLayout(act);
+        TextView cpick = UiUtil.pill(act, "Choose image");
+        TextView cclr = UiUtil.pill(act, "Remove image");
+        cpick.setOnClickListener(x -> {
+            if (Skin.cur() == 0) {
+                Toast.makeText(act, "Pick Boombox, DJ deck, Stage or Graffiti wall first", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (act instanceof MainActivity) {
+                Sheet.close(false);
+                ((MainActivity) act).pickPicture("skinbg:" + Skin.cur());
+            }
+        });
+        cclr.setOnClickListener(x -> {
+            if (Skin.cur() == 0) return;
+            ImagePicks.remove(act, "skinbg:" + Skin.cur());
+            CoverLoader.clear();
+            Skin.ping();
+            Toast.makeText(act, "Image removed", Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams cbl = new LinearLayout.LayoutParams(-2, -2);
+        cbl.rightMargin = UiUtil.dp(act, 8);
+        cb.addView(cpick, cbl);
+        cb.addView(cclr, cbl);
+        col.addView(cb);
+
         col.addView(lab(act, "MOTION"));
         LinearLayout mo = new LinearLayout(act);
         final TextView mfull = UiUtil.pill(act, "Full motion");
@@ -201,43 +253,74 @@ public class StylePanel {
         rn.setPadding(0, UiUtil.dp(act, 8), 0, 0);
         col.addView(rn);
 
+        // ---- accent color: one tap opens presets, wheel and hex code together ----
         col.addView(lab(act, "ACCENT COLOR"));
-        HorizontalScrollView ps = new HorizontalScrollView(act);
-        ps.setHorizontalScrollBarEnabled(false);
-        LinearLayout pr = new LinearLayout(act);
-        for (final int pc : Theme.PRESETS) {
-            View sw = new View(act);
-            sw.setBackground(UiUtil.rounded(pc, UiUtil.dp(act, 18)));
-            sw.setOnClickListener(x -> ui.set(pc, false, false));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(UiUtil.dp(act, 36), UiUtil.dp(act, 36));
-            lp.rightMargin = UiUtil.dp(act, 10);
-            pr.addView(sw, lp);
-        }
-        ps.addView(pr);
-        col.addView(ps);
+        LinearLayout hdr = new LinearLayout(act);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        hdr.setBackground(UiUtil.rounded(UiUtil.CARD, UiUtil.dp(act, 12)));
+        hdr.setPadding(UiUtil.dp(act, 12), UiUtil.dp(act, 10), UiUtil.dp(act, 12), UiUtil.dp(act, 10));
+        ui.headDot = new View(act);
+        hdr.addView(ui.headDot, new LinearLayout.LayoutParams(UiUtil.dp(act, 32), UiUtil.dp(act, 32)));
+        ui.headHex = UiUtil.tv(act, "", 15, UiUtil.TEXT, true);
+        LinearLayout.LayoutParams hhl = new LinearLayout.LayoutParams(0, -2, 1f);
+        hhl.leftMargin = UiUtil.dp(act, 12);
+        hdr.addView(ui.headHex, hhl);
+        final TextView arrow = UiUtil.tv(act, "Change", 13, UiUtil.SUB, true);
+        hdr.addView(arrow);
+        col.addView(hdr);
 
-        col.addView(lab(act, "HUE"));
-        ui.h = bar(act, 359);
-        col.addView(ui.h);
-        col.addView(lab(act, "SATURATION"));
-        ui.s = bar(act, 100);
-        col.addView(ui.s);
-        col.addView(lab(act, "BRIGHTNESS"));
+        final LinearLayout acc = new LinearLayout(act);
+        acc.setOrientation(LinearLayout.VERTICAL);
+        acc.setVisibility(View.GONE);
+        col.addView(acc);
+        hdr.setOnClickListener(x -> {
+            boolean open = acc.getVisibility() != View.VISIBLE;
+            acc.setVisibility(open ? View.VISIBLE : View.GONE);
+            arrow.setText(open ? "Close" : "Change");
+        });
+
+        acc.addView(lab(act, "PRESETS"));
+        LinearLayout grid = new LinearLayout(act);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        for (int r = 0; r < COLORS.length; r += 6) {
+            LinearLayout row = new LinearLayout(act);
+            for (int k = 0; k < 6; k++) {
+                int idx = r + k;
+                if (idx >= COLORS.length) break;
+                final int pc = COLORS[idx];
+                View swv = new View(act);
+                ui.sw[idx] = swv;
+                swv.setOnClickListener(x -> ui.set(pc, 0));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, UiUtil.dp(act, 40), 1f);
+                int m = UiUtil.dp(act, 4);
+                lp.setMargins(m, m, m, m);
+                row.addView(swv, lp);
+            }
+            grid.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+        acc.addView(grid);
+
+        acc.addView(lab(act, "COLOR WHEEL"));
+        ui.wheel = new ColorWheel(act);
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(UiUtil.dp(act, 250), UiUtil.dp(act, 250));
+        wl.gravity = Gravity.CENTER_HORIZONTAL;
+        acc.addView(ui.wheel, wl);
+        acc.addView(lab(act, "BRIGHTNESS"));
         ui.v = bar(act, 100);
-        col.addView(ui.v);
-        SeekBar.OnSeekBarChangeListener sl = new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar b, int p, boolean user) {
+        acc.addView(ui.v);
+        ui.wheel.setPick((hu, sa) -> {
+            ui.set(Color.HSVToColor(new float[]{hu, sa, Math.max(0.04f, ui.v.getProgress() / 100f)}), 2);
+        });
+        ui.v.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b, int pr, boolean user) {
                 if (!user) return;
-                ui.set(Color.HSVToColor(new float[]{ui.h.getProgress(), ui.s.getProgress() / 100f, ui.v.getProgress() / 100f}), false, true);
+                ui.set(Color.HSVToColor(new float[]{ui.wheel.hue(), ui.wheel.sat(), Math.max(0.04f, pr / 100f)}), 3);
             }
             public void onStartTrackingTouch(SeekBar b) { }
             public void onStopTrackingTouch(SeekBar b) { }
-        };
-        ui.h.setOnSeekBarChangeListener(sl);
-        ui.s.setOnSeekBarChangeListener(sl);
-        ui.v.setOnSeekBarChangeListener(sl);
+        });
 
-        col.addView(lab(act, "HEX CODE"));
+        acc.addView(lab(act, "HEX CODE"));
         LinearLayout hr = new LinearLayout(act);
         hr.setGravity(Gravity.CENTER_VERTICAL);
         ui.dot = new View(act);
@@ -254,14 +337,14 @@ public class StylePanel {
         LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(0, -2, 1f);
         hl.leftMargin = UiUtil.dp(act, 12);
         hr.addView(ui.hex, hl);
-        col.addView(hr);
+        acc.addView(hr);
         ui.hex.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int n) { }
             public void onTextChanged(CharSequence s, int a, int b, int n) { }
             public void afterTextChanged(Editable e) {
                 if (ui.lock) return;
                 Integer c = parseHex(e.toString());
-                if (c != null) ui.set(c, true, false);
+                if (c != null) ui.set(c, 1);
             }
         });
 
@@ -270,12 +353,12 @@ public class StylePanel {
         ui.sample.setPadding(UiUtil.dp(act, 20), UiUtil.dp(act, 12), UiUtil.dp(act, 20), UiUtil.dp(act, 12));
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, -2);
         pl.topMargin = UiUtil.dp(act, 16);
-        col.addView(ui.sample, pl);
+        acc.addView(ui.sample, pl);
         ui.warn = UiUtil.tv(act, "This color is hard to see on the chosen theme.", 12, 0xFFFF5C5C, false);
         ui.warn.setSingleLine(false);
         ui.warn.setPadding(0, UiUtil.dp(act, 8), 0, UiUtil.dp(act, 8));
-        col.addView(ui.warn);
-        ui.set(pAccent, false, false);
+        acc.addView(ui.warn);
+        ui.set(pAccent, 0);
 
         TextView apply = Sheet.button(act, "Apply", true, false);
         apply.setOnClickListener(x -> {
