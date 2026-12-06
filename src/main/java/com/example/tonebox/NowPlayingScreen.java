@@ -1,5 +1,7 @@
 package com.example.tonebox;
 
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -8,6 +10,8 @@ import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.animation.LinearInterpolator;
 import android.widget.*;
 
 public class NowPlayingScreen extends FrameLayout {
@@ -15,19 +19,39 @@ public class NowPlayingScreen extends FrameLayout {
     final Runnable onLike;
     final LibraryScreen.Host host;
     BgView bg;
+    SceneView scene;
+    SkinLayout skinLay;
+    LinearLayout classicCol, sbox;
+    View[] all;
     ImageView cover;
-    TextView title, artist, cur, tot, sleepLabel;
-    ImageButton heart, shuffleB, repeatB, play, sleepBtn, soundBtn;
+    TextView title, artist, cur, tot, sleepLabel, npLabel;
+    ImageButton heart, shuffleB, repeatB, play, sleepBtn, soundBtn, down, infoB, queueB, prev, next, b15, f15;
     SeekBar seek;
     boolean dragging, lastFx;
     long shown = -1;
+    int applied = -1;
     String lastSleep = "?";
+    ObjectAnimator spin;
     final Runnable listener = this::refresh;
     final Runnable tick = new Runnable() {
         public void run() { update(); postDelayed(this, 500); }
     };
 
     int d(float v) { return UiUtil.dp(ctx, v); }
+
+    // colors that depend on the player style
+    int tc() { return Skin.cur() == 0 ? UiUtil.TEXT : 0xFFFFFFFF; }
+    int sc() { return Skin.cur() == 0 ? UiUtil.SUB : 0xFFB9AECB; }
+    int keyc(boolean transport) {
+        int s = Skin.cur();
+        if (s == 1) return 0xFF231B30;
+        if (s == 4 && transport) return 0xFF2A1F2E;
+        return tc();
+    }
+    int togc(boolean on) {
+        if (Skin.cur() == 4) return on ? UiUtil.ON_ACCENT : 0xFF2A1F2E;
+        return on ? UiUtil.ACCENT : sc();
+    }
 
     public NowPlayingScreen(Context c, Runnable onLike, LibraryScreen.Host host) {
         super(c);
@@ -36,34 +60,18 @@ public class NowPlayingScreen extends FrameLayout {
         this.host = host;
         setBackgroundColor(UiUtil.BG);
         setClickable(true);
-        DisplayMetrics dm = c.getResources().getDisplayMetrics();
-        int p = d(24);
-        int size = Math.min(dm.widthPixels - 2 * p, (int) (dm.heightPixels * 0.38f));
-        LinearLayout col = new LinearLayout(c);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(p, d(8), p, d(12));
 
-        LinearLayout top = new LinearLayout(c);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        ImageButton down = Icons.button(c, Icons.DOWN, 44, UiUtil.TEXT);
+        down = Icons.button(c, Icons.DOWN, 44, UiUtil.TEXT);
         down.setOnClickListener(x -> close());
-        top.addView(down, new LinearLayout.LayoutParams(d(44), d(44)));
-        TextView np = UiUtil.tv(c, "Now playing", 14, UiUtil.SUB, true);
-        np.setPadding(d(8), 0, 0, 0);
-        top.addView(np);
-        top.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
-        ImageButton infoB = Icons.button(c, Icons.INFO, 44, UiUtil.TEXT);
+        npLabel = UiUtil.tv(c, "Now playing", 14, UiUtil.SUB, true);
+        infoB = Icons.button(c, Icons.INFO, 44, UiUtil.TEXT);
         infoB.setOnClickListener(x -> {
             Track t = PlayerState.current();
-            if (t != null) InfoSheet.open(ctx, t);
+            if (t != null) InfoSheet.open(c, t);
         });
-        top.addView(infoB, new LinearLayout.LayoutParams(d(44), d(44)));
-        ImageButton queueB = Icons.button(c, Icons.QUEUE, 44, UiUtil.TEXT);
-        queueB.setOnClickListener(x -> QueueSheet.open(ctx));
-        top.addView(queueB, new LinearLayout.LayoutParams(d(44), d(44)));
-        col.addView(top);
+        queueB = Icons.button(c, Icons.QUEUE, 44, UiUtil.TEXT);
+        queueB.setOnClickListener(x -> QueueSheet.open(c));
 
-        col.addView(spacer(c, 1f));
         cover = UiUtil.cover(c);
         UiUtil.clip(cover, false, d(16));
         cover.setElevation(d(14));
@@ -71,24 +79,16 @@ public class NowPlayingScreen extends FrameLayout {
             final Track t = PlayerState.current();
             if (t == null) return true;
             String k = CoverLoader.songKey(t);
-            Sheet.menu(ctx, t.title,
+            Sheet.menu(c, t.title,
                     new Sheet.Opt("Change picture", () -> this.host.pickImage(k)).icon(Icons.PALETTE),
                     new Sheet.Opt("Remove picture", () -> {
-                        ImagePicks.remove(ctx, k);
+                        ImagePicks.remove(c, k);
                         CoverLoader.clear();
                         reset();
                     }).icon(Icons.CLOSE));
             return true;
         });
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(size, size);
-        cl.gravity = Gravity.CENTER_HORIZONTAL;
-        col.addView(cover, cl);
-        col.addView(spacer(c, 1f));
 
-        LinearLayout tr = new LinearLayout(c);
-        tr.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout tc = new LinearLayout(c);
-        tc.setOrientation(LinearLayout.VERTICAL);
         title = UiUtil.tv(c, "", 22, UiUtil.TEXT, true);
         artist = UiUtil.tv(c, "", 15, UiUtil.SUB, false);
         title.setEllipsize(TextUtils.TruncateAt.MARQUEE);
@@ -97,9 +97,11 @@ public class NowPlayingScreen extends FrameLayout {
         artist.setEllipsize(TextUtils.TruncateAt.MARQUEE);
         artist.setMarqueeRepeatLimit(-1);
         artist.setSelected(true);
-        tc.addView(title);
-        tc.addView(artist);
-        tr.addView(tc, new LinearLayout.LayoutParams(0, -2, 1f));
+        title.setHorizontalFadingEdgeEnabled(true);
+        title.setFadingEdgeLength(d(16));
+        artist.setHorizontalFadingEdgeEnabled(true);
+        artist.setFadingEdgeLength(d(16));
+
         heart = Icons.button(c, Icons.HEART_O, 48, UiUtil.SUB);
         heart.setOnClickListener(x -> {
             Track t = PlayerState.current();
@@ -109,8 +111,6 @@ public class NowPlayingScreen extends FrameLayout {
             if (MusicLibrary.isLiked(t)) Motion.pop(heart);
             if (this.onLike != null) this.onLike.run();
         });
-        tr.addView(heart, new LinearLayout.LayoutParams(d(48), d(48)));
-        col.addView(tr);
 
         seek = new SeekBar(c);
         seek.setProgressTintList(ColorStateList.valueOf(UiUtil.ACCENT));
@@ -126,30 +126,106 @@ public class NowPlayingScreen extends FrameLayout {
                 PlayerState.seek(s.getProgress());
             }
         });
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
-        sl.topMargin = d(8);
-        col.addView(seek, sl);
-        LinearLayout times = new LinearLayout(c);
         cur = UiUtil.tv(c, "0:00", 12, UiUtil.SUB, false);
         tot = UiUtil.tv(c, "0:00", 12, UiUtil.SUB, false);
-        times.addView(cur, new LinearLayout.LayoutParams(0, -2, 1f));
-        times.addView(tot);
-        col.addView(times);
 
-        LinearLayout ctl = new LinearLayout(c);
-        ctl.setGravity(Gravity.CENTER_VERTICAL);
         shuffleB = Icons.button(c, Icons.SHUFFLE, 48, UiUtil.SUB);
         shuffleB.setOnClickListener(x -> PlayerState.toggleShuffle());
         repeatB = Icons.button(c, Icons.REPEAT, 48, UiUtil.SUB);
         repeatB.setOnClickListener(x -> PlayerState.cycleRepeat());
-        ImageButton prev = Icons.button(c, Icons.PREV, 56, UiUtil.TEXT);
-        ImageButton next = Icons.button(c, Icons.NEXT, 56, UiUtil.TEXT);
-        prev.setOnClickListener(x -> PlayerState.cmd(ctx, PlayerService.A_PREV));
-        next.setOnClickListener(x -> PlayerState.cmd(ctx, PlayerService.A_NEXT));
+        prev = Icons.button(c, Icons.PREV, 56, UiUtil.TEXT);
+        next = Icons.button(c, Icons.NEXT, 56, UiUtil.TEXT);
+        prev.setOnClickListener(x -> PlayerState.cmd(c, PlayerService.A_PREV));
+        next.setOnClickListener(x -> PlayerState.cmd(c, PlayerService.A_NEXT));
         play = Icons.button(c, Icons.PLAY, 72, UiUtil.ON_ACCENT);
         play.setBackground(UiUtil.rounded(UiUtil.ACCENT, d(36)));
-        play.setOnClickListener(x -> PlayerState.cmd(ctx, PlayerService.A_TOGGLE));
+        play.setOnClickListener(x -> PlayerState.cmd(c, PlayerService.A_TOGGLE));
         Motion.press(play);
+
+        b15 = Icons.button(c, Icons.BACK15, 52, UiUtil.TEXT);
+        b15.setOnClickListener(x -> skipBy(-15000));
+        f15 = Icons.button(c, Icons.FWD15, 52, UiUtil.TEXT);
+        f15.setOnClickListener(x -> skipBy(15000));
+        sbox = new LinearLayout(c);
+        sbox.setOrientation(LinearLayout.VERTICAL);
+        sbox.setGravity(Gravity.CENTER_HORIZONTAL);
+        sleepBtn = Icons.button(c, Icons.MOON, 40, UiUtil.SUB);
+        sleepLabel = UiUtil.tv(c, "Sleep", 11, UiUtil.SUB, false);
+        sleepLabel.setGravity(Gravity.CENTER);
+        sbox.addView(sleepBtn, new LinearLayout.LayoutParams(d(40), d(36)));
+        sbox.addView(sleepLabel);
+        sbox.setOnClickListener(x -> SoundPanel.sleep(c));
+        sleepBtn.setOnClickListener(x -> SoundPanel.sleep(c));
+        soundBtn = Icons.button(c, Icons.SLIDERS, 44, UiUtil.SUB);
+        soundBtn.setOnClickListener(x -> SoundPanel.sound(c));
+
+        // the same order as the Skin.* ids
+        all = new View[]{down, npLabel, infoB, queueB, cover, title, artist, heart, seek, cur, tot,
+                shuffleB, prev, play, next, repeatB, b15, sbox, soundBtn, f15};
+
+        bg = new BgView(c);
+        scene = new SceneView(c);
+        skinLay = new SkinLayout(c);
+        addView(bg, new FrameLayout.LayoutParams(-1, -1));
+        addView(scene, new FrameLayout.LayoutParams(-1, -1));
+        addView(skinLay, new FrameLayout.LayoutParams(-1, -1));
+        applySkin();
+    }
+
+    View spacer(Context c, float w) {
+        View v = new View(c);
+        v.setLayoutParams(new LinearLayout.LayoutParams(1, 0, w));
+        return v;
+    }
+
+    void detach(View v) {
+        if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+    }
+
+    // the old layout, one column
+    void buildClassic() {
+        DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+        int p = d(24);
+        int size = Math.min(dm.widthPixels - 2 * p, (int) (dm.heightPixels * 0.38f));
+        LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(p, d(8), p, d(12));
+
+        LinearLayout top = new LinearLayout(ctx);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(down, new LinearLayout.LayoutParams(d(44), d(44)));
+        top.addView(npLabel);
+        top.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+        top.addView(infoB, new LinearLayout.LayoutParams(d(44), d(44)));
+        top.addView(queueB, new LinearLayout.LayoutParams(d(44), d(44)));
+        col.addView(top);
+
+        col.addView(spacer(ctx, 1f));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(size, size);
+        cl.gravity = Gravity.CENTER_HORIZONTAL;
+        col.addView(cover, cl);
+        col.addView(spacer(ctx, 1f));
+
+        LinearLayout tr = new LinearLayout(ctx);
+        tr.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout tcol = new LinearLayout(ctx);
+        tcol.setOrientation(LinearLayout.VERTICAL);
+        tcol.addView(title);
+        tcol.addView(artist);
+        tr.addView(tcol, new LinearLayout.LayoutParams(0, -2, 1f));
+        tr.addView(heart, new LinearLayout.LayoutParams(d(48), d(48)));
+        col.addView(tr);
+
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
+        sl.topMargin = d(8);
+        col.addView(seek, sl);
+        LinearLayout times = new LinearLayout(ctx);
+        times.addView(cur, new LinearLayout.LayoutParams(0, -2, 1f));
+        times.addView(tot);
+        col.addView(times);
+
+        LinearLayout ctl = new LinearLayout(ctx);
+        ctl.setGravity(Gravity.CENTER_VERTICAL);
         ctl.addView(shuffleB, new LinearLayout.LayoutParams(0, d(48), 1f));
         ctl.addView(prev, new LinearLayout.LayoutParams(0, d(56), 1f));
         ctl.addView(play, new LinearLayout.LayoutParams(d(72), d(72)));
@@ -159,24 +235,8 @@ public class NowPlayingScreen extends FrameLayout {
         ll.topMargin = d(8);
         col.addView(ctl, ll);
 
-        LinearLayout ex = new LinearLayout(c);
+        LinearLayout ex = new LinearLayout(ctx);
         ex.setGravity(Gravity.CENTER_VERTICAL);
-        ImageButton b15 = Icons.button(c, Icons.BACK15, 52, UiUtil.TEXT);
-        b15.setOnClickListener(x -> skipBy(-15000));
-        ImageButton f15 = Icons.button(c, Icons.FWD15, 52, UiUtil.TEXT);
-        f15.setOnClickListener(x -> skipBy(15000));
-        LinearLayout sbox = new LinearLayout(c);
-        sbox.setOrientation(LinearLayout.VERTICAL);
-        sbox.setGravity(Gravity.CENTER_HORIZONTAL);
-        sleepBtn = Icons.button(c, Icons.MOON, 40, UiUtil.SUB);
-        sleepLabel = UiUtil.tv(c, "Sleep", 11, UiUtil.SUB, false);
-        sleepLabel.setGravity(Gravity.CENTER);
-        sbox.addView(sleepBtn, new LinearLayout.LayoutParams(d(40), d(36)));
-        sbox.addView(sleepLabel);
-        sbox.setOnClickListener(x -> SoundPanel.sleep(ctx));
-        sleepBtn.setOnClickListener(x -> SoundPanel.sleep(ctx));
-        soundBtn = Icons.button(c, Icons.SLIDERS, 44, UiUtil.SUB);
-        soundBtn.setOnClickListener(x -> SoundPanel.sound(ctx));
         ex.addView(b15, new LinearLayout.LayoutParams(0, d(52), 1f));
         ex.addView(sbox, new LinearLayout.LayoutParams(0, -2, 1f));
         ex.addView(soundBtn, new LinearLayout.LayoutParams(0, d(44), 1f));
@@ -184,16 +244,88 @@ public class NowPlayingScreen extends FrameLayout {
         LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(-1, -2);
         el.topMargin = d(6);
         col.addView(ex, el);
-
-        bg = new BgView(c);
-        addView(bg, new FrameLayout.LayoutParams(-1, -1));
-        addView(col, new FrameLayout.LayoutParams(-1, -1));
+        classicCol = col;
     }
 
-    View spacer(Context c, float w) {
-        View v = new View(c);
-        v.setLayoutParams(new LinearLayout.LayoutParams(1, 0, w));
-        return v;
+    void applySkin() {
+        int s = Skin.cur();
+        applied = s;
+        if (spin != null) {
+            spin.cancel();
+            spin = null;
+        }
+        for (View v : all) detach(v);
+        skinLay.removeAllViews();
+        if (classicCol != null) {
+            removeView(classicCol);
+            classicCol = null;
+        }
+        if (s == 0) {
+            buildClassic();
+            addView(classicCol, indexOfChild(skinLay), new FrameLayout.LayoutParams(-1, -1));
+            skinLay.setVisibility(GONE);
+            scene.setVisibility(GONE);
+            bg.setVisibility(VISIBLE);
+        } else {
+            for (int i = 0; i < all.length; i++) {
+                skinLay.addView(all[i], new ViewGroup.LayoutParams(-2, -2));
+            }
+            skinLay.setSkin(s);
+            skinLay.setVisibility(VISIBLE);
+            scene.setSkin(s);
+            scene.setVisibility(VISIBLE);
+            bg.setVisibility(GONE);
+        }
+        style(s);
+        lastSleep = "?";
+        lastFx = !lastFx;
+        shown = -1;
+    }
+
+    void style(int s) {
+        boolean c0 = s == 0;
+        title.setTextSize(c0 ? 22 : 17);
+        artist.setTextSize(c0 ? 15 : 13);
+        int gv = c0 ? (Gravity.START | Gravity.TOP) : Gravity.CENTER;
+        title.setGravity(gv);
+        artist.setGravity(gv);
+        title.setTextColor(s == 4 ? 0xFFFF9BC8 : tc());
+        title.setShadowLayer(s == 4 ? d(10) : 0, 0, 0, 0xFFFF4FA0);
+        artist.setTextColor(sc());
+        cur.setTextColor(sc());
+        tot.setTextColor(sc());
+        npLabel.setTextColor(sc());
+        cur.setGravity(c0 ? (Gravity.START | Gravity.TOP) : (Gravity.START | Gravity.CENTER_VERTICAL));
+        tot.setGravity(c0 ? (Gravity.START | Gravity.TOP) : (Gravity.END | Gravity.CENTER_VERTICAL));
+        npLabel.setPadding(c0 ? d(8) : 0, 0, 0, 0);
+        Icons.set(down, Icons.DOWN, tc());
+        Icons.set(infoB, Icons.INFO, tc());
+        Icons.set(queueB, Icons.QUEUE, tc());
+        Icons.set(prev, Icons.PREV, keyc(true));
+        Icons.set(next, Icons.NEXT, keyc(true));
+        Icons.set(b15, Icons.BACK15, keyc(false));
+        Icons.set(f15, Icons.FWD15, keyc(false));
+        seek.setProgressBackgroundTintList(ColorStateList.valueOf(c0 ? UiUtil.LINE : 0x55FFFFFF));
+        UiUtil.clip(cover, false, d(s == 2 ? 90 : 16));
+        cover.setRotation(s == 4 ? -3f : 0f);
+        play.setBackground(UiUtil.rounded(UiUtil.ACCENT, d(s == 1 ? 10 : 36)));
+    }
+
+    void syncSpin() {
+        boolean want = Skin.cur() == 2 && PlayerState.playing && isOpen() && !Skin.reduce();
+        if (want) {
+            if (spin == null) {
+                float r0 = cover.getRotation();
+                spin = ObjectAnimator.ofFloat(cover, "rotation", r0, r0 + 360f);
+                spin.setDuration(9000);
+                spin.setInterpolator(new LinearInterpolator());
+                spin.setRepeatCount(ValueAnimator.INFINITE);
+                spin.start();
+            }
+        } else if (spin != null) {
+            spin.cancel();
+            spin = null;
+        }
     }
 
     protected void onAttachedToWindow() {
@@ -205,6 +337,10 @@ public class NowPlayingScreen extends FrameLayout {
     protected void onDetachedFromWindow() {
         PlayerState.listeners.remove(listener);
         removeCallbacks(tick);
+        if (spin != null) {
+            spin.cancel();
+            spin = null;
+        }
         super.onDetachedFromWindow();
     }
 
@@ -223,6 +359,8 @@ public class NowPlayingScreen extends FrameLayout {
                     setVisibility(GONE);
                     setTranslationY(0);
                     bg.setActive(false);
+                    scene.setActive(false);
+                    syncSpin();
                 }).start();
     }
 
@@ -250,8 +388,10 @@ public class NowPlayingScreen extends FrameLayout {
     }
 
     void refresh() {
+        if (applied != Skin.cur()) applySkin();
         final Track t = PlayerState.current();
         if (t == null) return;
+        final boolean classic = Skin.cur() == 0;
         if (shown != t.id) {
             shown = t.id;
             title.setText(t.title);
@@ -260,25 +400,30 @@ public class NowPlayingScreen extends FrameLayout {
             tot.setText(UiUtil.time(t.durationMs));
             cover.setBackgroundColor(UiUtil.hashColor(t.album));
             CoverLoader.load(cover, CoverLoader.albumKey(t), t, 900);
-            if (Beat.mode == 3) loadBgPic(t);
+            if (classic && Beat.mode == 3) loadBgPic(t);
             else bg.setPicture(null);
-            final long id = t.id;
-            CoverLoader.pool.execute(() -> {
-                Bitmap b = CoverLoader.get(CoverLoader.albumKey(t), t, 900);
-                final int col = Theme.tint(CoverLoader.dominant(b, t.album));
-                CoverLoader.main.post(() -> {
-                    if (shown == id) setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{col, UiUtil.BG}));
+            if (classic) {
+                final long id = t.id;
+                CoverLoader.pool.execute(() -> {
+                    Bitmap b = CoverLoader.get(CoverLoader.albumKey(t), t, 900);
+                    final int col = Theme.tint(CoverLoader.dominant(b, t.album));
+                    CoverLoader.main.post(() -> {
+                        if (shown == id) setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{col, UiUtil.BG}));
+                    });
                 });
-            });
+            }
         }
         Icons.set(play, PlayerState.playing ? Icons.PAUSE : Icons.PLAY, UiUtil.ON_ACCENT);
         boolean liked = MusicLibrary.isLiked(t);
-        Icons.set(heart, liked ? Icons.HEART : Icons.HEART_O, liked ? UiUtil.ACCENT : UiUtil.SUB);
-        Icons.set(shuffleB, Icons.SHUFFLE, PlayerState.shuffle ? UiUtil.ACCENT : UiUtil.SUB);
-        Icons.set(repeatB, PlayerState.repeat == 2 ? Icons.REPEAT1 : Icons.REPEAT, PlayerState.repeat > 0 ? UiUtil.ACCENT : UiUtil.SUB);
-        float sc = PlayerState.playing ? 1f : 0.9f;
+        Icons.set(heart, liked ? Icons.HEART : Icons.HEART_O, liked ? UiUtil.ACCENT : sc());
+        Icons.set(shuffleB, Icons.SHUFFLE, togc(PlayerState.shuffle));
+        Icons.set(repeatB, PlayerState.repeat == 2 ? Icons.REPEAT1 : Icons.REPEAT, togc(PlayerState.repeat > 0));
+        float sc = PlayerState.playing ? 1f : (classic ? 0.9f : 0.94f);
         cover.animate().scaleX(sc).scaleY(sc).setDuration(220).start();
-        bg.setActive(isOpen() && PlayerState.playing);
+        boolean on = isOpen() && PlayerState.playing;
+        bg.setActive(on && classic);
+        scene.setActive(on && !classic);
+        syncSpin();
     }
 
     void update() {
@@ -287,17 +432,17 @@ public class NowPlayingScreen extends FrameLayout {
         if (!s.equals(lastSleep)) {
             lastSleep = s;
             sleepLabel.setText(s);
-            sleepLabel.setTextColor(sl == null ? UiUtil.SUB : UiUtil.ACCENT);
-            Icons.set(sleepBtn, Icons.MOON, sl == null ? UiUtil.SUB : UiUtil.ACCENT);
+            sleepLabel.setTextColor(sl == null ? sc() : UiUtil.ACCENT);
+            Icons.set(sleepBtn, Icons.MOON, sl == null ? sc() : UiUtil.ACCENT);
         }
         boolean fx = PlayerState.virtOn || Math.abs(PlayerState.speed - 1f) > 0.01f;
         if (lastFx != fx) {
             lastFx = fx;
-            Icons.set(soundBtn, Icons.SLIDERS, fx ? UiUtil.ACCENT : UiUtil.SUB);
+            Icons.set(soundBtn, Icons.SLIDERS, fx ? UiUtil.ACCENT : sc());
         }
         if (dragging || PlayerState.current() == null) return;
         int pos = PlayerState.position();
         seek.setProgress(pos);
         cur.setText(UiUtil.time(pos));
     }
-                    }
+    }
