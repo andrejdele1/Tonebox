@@ -29,8 +29,8 @@ public class Skin {
         put(t, SEEK, .09f, .425f, .82f, .04f);
         put(t, CUR, .10f, .465f, .20f, .03f);
         put(t, TOT, .70f, .465f, .20f, .03f);
-        put(t, TITLE, .10f, .50f, .70f, .036f);
-        put(t, ARTIST, .10f, .536f, .70f, .03f);
+        put(t, TITLE, .10f, .50f, .70f, .04f);
+        put(t, ARTIST, .10f, .54f, .70f, .03f);
         put(t, HEART, .80f, .50f, .12f, .06f);
         put(t, SHUF, .18f, .635f, .14f, .06f);
         put(t, REP, .68f, .635f, .14f, .06f);
@@ -50,33 +50,33 @@ public class Skin {
         put(t, SEEK, .08f, .56f, .84f, .045f);
         put(t, CUR, .08f, .605f, .20f, .03f);
         put(t, TOT, .72f, .605f, .20f, .03f);
-        put(t, SLEEP, .07f, .665f, .18f, .08f);
-        put(t, SOUND, .75f, .665f, .18f, .06f);
-        put(t, B15, .30f, .675f, .14f, .06f);
-        put(t, F15, .56f, .675f, .14f, .06f);
-        put(t, SHUF, .06f, .80f, .16f, .08f);
-        put(t, PREV, .24f, .80f, .16f, .08f);
-        put(t, PLAY, .40f, .79f, .20f, .10f);
-        put(t, NEXT, .60f, .80f, .16f, .08f);
-        put(t, REP, .78f, .80f, .16f, .08f);
+        put(t, SLEEP, .07f, .672f, .18f, .08f);
+        put(t, SOUND, .75f, .672f, .18f, .06f);
+        put(t, B15, .30f, .678f, .14f, .06f);
+        put(t, F15, .56f, .678f, .14f, .06f);
+        put(t, SHUF, .06f, .772f, .16f, .08f);
+        put(t, PREV, .24f, .772f, .16f, .08f);
+        put(t, PLAY, .40f, .762f, .20f, .10f);
+        put(t, NEXT, .60f, .772f, .16f, .08f);
+        put(t, REP, .78f, .772f, .16f, .08f);
 
         t = T[3]; // stage
         put(t, COVER, .29f, .105f, .42f, .19f);
         put(t, TITLE, .10f, .315f, .70f, .036f);
         put(t, ARTIST, .10f, .35f, .70f, .03f);
         put(t, HEART, .80f, .315f, .12f, .06f);
-        put(t, SEEK, .08f, .62f, .84f, .045f);
-        put(t, CUR, .08f, .665f, .20f, .03f);
-        put(t, TOT, .72f, .665f, .20f, .03f);
-        put(t, SLEEP, .06f, .715f, .20f, .08f);
-        put(t, B15, .28f, .725f, .16f, .06f);
-        put(t, F15, .56f, .725f, .16f, .06f);
-        put(t, SOUND, .76f, .725f, .16f, .06f);
-        put(t, SHUF, .06f, .82f, .16f, .08f);
-        put(t, PREV, .24f, .82f, .16f, .08f);
-        put(t, PLAY, .40f, .81f, .20f, .10f);
-        put(t, NEXT, .60f, .82f, .16f, .08f);
-        put(t, REP, .78f, .82f, .16f, .08f);
+        put(t, SEEK, .08f, .615f, .84f, .045f);
+        put(t, CUR, .08f, .66f, .20f, .03f);
+        put(t, TOT, .72f, .66f, .20f, .03f);
+        put(t, SLEEP, .06f, .70f, .20f, .08f);
+        put(t, B15, .28f, .706f, .16f, .065f);
+        put(t, F15, .56f, .706f, .16f, .065f);
+        put(t, SOUND, .76f, .706f, .16f, .065f);
+        put(t, SHUF, .06f, .795f, .16f, .08f);
+        put(t, PREV, .24f, .795f, .16f, .08f);
+        put(t, PLAY, .40f, .785f, .20f, .10f);
+        put(t, NEXT, .60f, .795f, .16f, .08f);
+        put(t, REP, .78f, .795f, .16f, .08f);
 
         t = T[4]; // graffiti wall
         put(t, COVER, .21f, .115f, .58f, .27f);
