@@ -330,4 +330,30 @@ public class PlayerService extends PlayerBase {
     Notification buildNotif() {
         Track t = PlayerState.current();
         Notification.Builder b = new Notification.Builder(this, CH)
-                .setSmallIcon(android.R.drawa
+                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setContentTitle(t == null ? "Tonebox" : t.title)
+                .setContentText(t == null ? "" : t.artistRaw)
+                .setContentIntent(PendingIntent.getActivity(this, 0,
+                        new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setOnlyAlertOnce(true)
+                .setOngoing(PlayerState.playing);
+        if (art != null) b.setLargeIcon(art);
+        b.addAction(noteAction(android.R.drawable.ic_media_previous, "Previous", A_PREV, 1));
+        b.addAction(noteAction(PlayerState.playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
+                PlayerState.playing ? "Pause" : "Play", A_TOGGLE, 2));
+        b.addAction(noteAction(android.R.drawable.ic_media_next, "Next", A_NEXT, 3));
+        b.setStyle(new Notification.MediaStyle()
+                .setMediaSession(mediaSession.getSessionToken())
+                .setShowActionsInCompactView(0, 1, 2));
+        return b.build();
+    }
+
+    Notification.Action noteAction(int icon, String label, String act, int code) {
+        PendingIntent pi = PendingIntent.getService(this, code,
+                new Intent(this, PlayerService.class).setAction(act),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Action.Builder(Icon.createWithResource(this, icon), label, pi).build();
+    }
+}
