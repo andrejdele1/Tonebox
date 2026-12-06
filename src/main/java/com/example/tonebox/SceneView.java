@@ -1,8 +1,10 @@
 package com.example.tonebox;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
@@ -20,10 +22,12 @@ public class SceneView extends View implements SensorEventListener {
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Path path = new Path();
     final RectF rc = new RectF();
+    final Matrix mx = new Matrix();
     final float dens;
     final HashMap<Integer, RadialGradient> glows = new HashMap<>();
     SensorManager sm;
     Sensor acc;
+    Bitmap backdrop;
     int skin;
     boolean active, reg;
     float tx, ty, ox, oy, arm, lv, w, h;
@@ -34,6 +38,7 @@ public class SceneView extends View implements SensorEventListener {
     public SceneView(Context c) {
         super(c);
         dens = c.getResources().getDisplayMetrics().density;
+        p.setFilterBitmap(true);
         sm = (SensorManager) c.getSystemService(Context.SENSOR_SERVICE);
         acc = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
     }
@@ -42,6 +47,12 @@ public class SceneView extends View implements SensorEventListener {
         skin = s;
         arm = 0;
         syncSensor();
+        invalidate();
+    }
+
+    // the person's own picture for this style (null = use the drawn scene)
+    public void setBackdrop(Bitmap b) {
+        backdrop = b;
         invalidate();
     }
 
@@ -176,6 +187,20 @@ public class SceneView extends View implements SensorEventListener {
         p.setStyle(Paint.Style.FILL);
     }
 
+    // the person's picture, covering the screen, with a dark layer so the controls stay readable
+    void drawBackdrop(Canvas cv) {
+        float s = Math.max(w / backdrop.getWidth(), h / backdrop.getHeight()) * 1.1f;
+        mx.reset();
+        mx.postScale(s, s);
+        mx.postTranslate((w - backdrop.getWidth() * s) / 2f + ox * 8f, (h - backdrop.getHeight() * s) / 2f + oy * 8f);
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(null);
+        p.setAlpha(255);
+        cv.drawBitmap(backdrop, mx, p);
+        p.setColor(0x9905040A);
+        cv.drawRect(0, 0, w, h, p);
+    }
+
     // ---------- drawing ----------
     protected void onDraw(Canvas cv) {
         if (skin == 0) return;
@@ -211,17 +236,21 @@ public class SceneView extends View implements SensorEventListener {
     // ===== 1: rooftop with the boombox =====
     void roof(Canvas cv) {
         int ac = UiUtil.ACCENT;
-        fillGrad(cv, mix(0xFF05040A, ac, 0.22f), 0xFF0C0914);
-        p.setStyle(Paint.Style.FILL);
-        for (int i = 0; i < 26; i++) {
-            float sx = hh(i, 1) * w + ox * 2f;
-            float sy = hh(i, 2) * h * 0.38f;
-            int a = (int) (90 + 90 * Math.sin(now / 900.0 + i));
-            p.setColor(al(0xFFFFFFFF, a));
-            cv.drawCircle(sx, sy, (0.6f + hh(i, 3)) * dens, p);
+        if (backdrop != null) {
+            drawBackdrop(cv);
+        } else {
+            fillGrad(cv, mix(0xFF05040A, ac, 0.22f), 0xFF0C0914);
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 26; i++) {
+                float sx = hh(i, 1) * w + ox * 2f;
+                float sy = hh(i, 2) * h * 0.38f;
+                int a = (int) (90 + 90 * Math.sin(now / 900.0 + i));
+                p.setColor(al(0xFFFFFFFF, a));
+                cv.drawCircle(sx, sy, (0.6f + hh(i, 3)) * dens, p);
+            }
+            glow(cv, w * 0.82f + ox * 3f, h * 0.12f, w * 0.35f, ac, 70);
+            for (int layer = 0; layer < 3; layer++) skyline(cv, layer);
         }
-        glow(cv, w * 0.82f + ox * 3f, h * 0.12f, w * 0.35f, ac, 70);
-        for (int layer = 0; layer < 3; layer++) skyline(cv, layer);
         for (int i = 0; i < 7; i++) {
             float bx = w * (hh(i, 5) + 0.03f * (float) Math.sin(now / 4000.0 + i)) + ox * 14f;
             float by = h * (0.86f + 0.1f * hh(i, 6));
@@ -309,18 +338,22 @@ public class SceneView extends View implements SensorEventListener {
     // ===== 2: club with the DJ deck =====
     void club(Canvas cv) {
         int ac = UiUtil.ACCENT;
-        fillGrad(cv, 0xFF07050C, mix(0xFF0C0814, ac, 0.14f));
+        if (backdrop != null) drawBackdrop(cv);
+        else fillGrad(cv, 0xFF07050C, mix(0xFF0C0814, ac, 0.14f));
         glow(cv, w * 0.5f + ox * 4f, h * 0.28f, w * 0.85f, ac, (int) (34 + 40 * lv));
+        float gx = w * (0.5f + 0.35f * (float) Math.sin(now / 3100.0));
+        glow(cv, gx, h * 0.52f, w * 0.4f, ac, (int) (26 + 30 * lv));
+        glow(cv, w - gx, h * 0.52f, w * 0.35f, 0xFF5CE1E6, (int) (20 + 26 * lv));
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(2 * dens);
         p.setStrokeCap(Paint.Cap.ROUND);
         for (int i = 0; i < 6; i++) {
             boolean left = i % 2 == 0;
             float x0 = (left ? w * 0.06f : w * 0.94f) + ox * 6f;
-            float ang = (float) Math.sin(now / 2300.0 + i * 1.3) * 0.55f + (left ? 0.35f : -0.35f);
-            float x1 = x0 + (float) Math.tan(ang) * h * 0.62f;
-            p.setColor(al(left ? ac : 0xFF5CE1E6, (int) (60 + 90 * lv)));
-            cv.drawLine(x0, 0, x1, h * 0.62f, p);
+            float ang = (float) Math.sin(now / 2300.0 + i * 1.3) * 0.5f + (left ? 0.3f : -0.3f);
+            float x1 = x0 + (float) Math.tan(ang) * h * 0.47f;
+            p.setColor(al(left ? ac : 0xFF5CE1E6, (int) (50 + 80 * lv)));
+            cv.drawLine(x0, 0, x1, h * 0.47f, p);
         }
         p.setStyle(Paint.Style.FILL);
         rr(cv, w * 0.04f, h * 0.075f, w * 0.96f, h * 0.465f, 16 * dens, 0xE61C1626);
@@ -355,8 +388,8 @@ public class SceneView extends View implements SensorEventListener {
         cv.drawLine(px0, py0, ex, ey, p);
         circ(cv, px0, py0, 9 * dens, 0xFF3A3048, al(ac, 200), 1.5f * dens);
         circ(cv, ex, ey, 4 * dens, ac, 0, 0);
-        rr(cv, w * 0.04f, h * 0.655f, w * 0.96f, h * 0.93f, 14 * dens, 0xE61C1626);
-        rs(cv, w * 0.04f, h * 0.655f, w * 0.96f, h * 0.93f, 14 * dens, al(ac, 90), 1.5f * dens);
+        rr(cv, w * 0.04f, h * 0.655f, w * 0.96f, h * 0.885f, 14 * dens, 0xE61C1626);
+        rs(cv, w * 0.04f, h * 0.655f, w * 0.96f, h * 0.885f, 14 * dens, al(ac, 90), 1.5f * dens);
         for (int k = 0; k < 3; k++) {
             float sx = w * (0.47f + 0.03f * k);
             rr(cv, sx - 1.5f * dens, h * 0.665f, sx + 1.5f * dens, h * 0.75f, 2 * dens, 0xFF2A2238);
@@ -369,16 +402,17 @@ public class SceneView extends View implements SensorEventListener {
         p.setStyle(Paint.Style.FILL);
         for (int i = 0; i < 24; i++) {
             float v = 0.5f + 0.5f * (float) Math.sin(now / 260.0 + i * 0.7 + hh(i, 2) * 6);
-            float bh = h * 0.045f * (0.2f + 0.8f * v * (0.4f + lv));
+            float bh = h * 0.06f * (0.2f + 0.8f * v * (0.4f + lv));
             float bx = w * (0.04f + 0.92f * i / 24f);
-            rr(cv, bx, h * 0.99f - bh, bx + w * 0.025f, h * 0.99f, 2 * dens, al(ac, 130));
+            rr(cv, bx, h * 0.985f - bh, bx + w * 0.025f, h * 0.985f, 2 * dens, al(ac, 130));
         }
     }
 
     // ===== 3: stage =====
     void stage(Canvas cv) {
         int ac = UiUtil.ACCENT;
-        fillGrad(cv, 0xFF05040A, mix(0xFF0A0710, ac, 0.12f));
+        if (backdrop != null) drawBackdrop(cv);
+        else fillGrad(cv, 0xFF05040A, mix(0xFF0A0710, ac, 0.12f));
         glow(cv, w * 0.5f, h * 0.30f, w * 0.9f, ac, (int) (30 + 30 * lv));
         p.setStyle(Paint.Style.FILL);
         for (int i = 0; i < 4; i++) {
@@ -423,16 +457,20 @@ public class SceneView extends View implements SensorEventListener {
                     p.setStrokeCap(Paint.Cap.ROUND);
                     p.setColor(col);
                     cv.drawLine(x + hr * 1.1f, cyh + hr * 1.2f, x + hr * 1.9f, hy, p);
-                    glow(cv, x + hr * 1.9f, hy - hr * 0.4f, hr * 2.2f, 0xFFFFFFFF, (int) (90 + 60 * Math.sin(now / 300.0 + ph)));
-                    rr(cv, x + hr * 1.5f, hy - hr * 1.0f, x + hr * 2.3f, hy - hr * 0.1f, 2 * dens, al(0xFFFFFFFF, 220));
+                    float pw = hr * 0.8f, pht = hr * 1.35f;
+                    float pxx = x + hr * 1.9f - pw / 2f, pyy = hy - pht;
+                    glow(cv, x + hr * 1.9f, pyy + pht / 2f, hr * 3.2f, 0xFF9CCBFF, (int) (70 + 50 * Math.sin(now / 300.0 + ph)));
+                    rr(cv, pxx, pyy, pxx + pw, pyy + pht, 2 * dens, 0xFF1A1424);
+                    rr(cv, pxx + dens, pyy + dens, pxx + pw - dens, pyy + pht - dens, 1.5f * dens, al(mix(0xFFFFFFFF, ac, 0.25f), 235));
                 }
             }
         }
-        rr(cv, w * 0.04f, h * 0.60f, w * 0.96f, h * 0.95f, 14 * dens, 0xF01C1626);
-        rs(cv, w * 0.04f, h * 0.60f, w * 0.96f, h * 0.95f, 14 * dens, al(ac, 90), 1.5f * dens);
+        rr(cv, w * 0.04f, h * 0.60f, w * 0.96f, h * 0.915f, 14 * dens, 0xF01C1626);
+        rs(cv, w * 0.04f, h * 0.60f, w * 0.96f, h * 0.915f, 14 * dens, al(ac, 90), 1.5f * dens);
         int[] pads = {Skin.SHUF, Skin.PREV, Skin.NEXT, Skin.REP};
         for (int id : pads) circ(cv, cx(id), cy(id), Math.min(rw(id), rh(id)) * 0.55f, 0xFF2A2238, 0, 0);
         glow(cv, cx(Skin.PLAY), cy(Skin.PLAY), w * 0.2f, ac, (int) (60 + 80 * lv));
+        glow(cv, w * 0.5f, h * 1.0f, w * 0.7f, ac, (int) (30 + 40 * lv));
     }
 
     // ===== 4: graffiti wall in a night alley =====
@@ -440,34 +478,39 @@ public class SceneView extends View implements SensorEventListener {
         int ac = UiUtil.ACCENT;
         int base = mix(0xFF181019, ac, 0.10f);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(base);
-        cv.drawRect(0, 0, w, h, p);
-        float bh = 20 * dens, bw = 50 * dens;
-        int rows = (int) (h / bh) + 1;
-        int cols = (int) (w / bw) + 3;
-        for (int r = 0; r < rows; r++) {
-            float off = (r % 2 == 0 ? 0 : -bw / 2f) + ox * 3f;
-            for (int c = 0; c < cols; c++) {
-                float x = off + c * bw;
-                p.setColor(mix(base, 0xFF3A2A3E, hh(r, c) * 0.35f));
-                cv.drawRect(x + dens, r * bh + dens, x + bw - dens, (r + 1) * bh - dens, p);
+        if (backdrop != null) {
+            drawBackdrop(cv);
+        } else {
+            p.setColor(base);
+            cv.drawRect(0, 0, w, h, p);
+            float bh = 20 * dens, bw = 50 * dens;
+            int rows = (int) (h / bh) + 1;
+            int cols = (int) (w / bw) + 3;
+            for (int r = 0; r < rows; r++) {
+                float off = (r % 2 == 0 ? 0 : -bw / 2f) + ox * 3f;
+                for (int c = 0; c < cols; c++) {
+                    float x = off + c * bw;
+                    p.setColor(mix(base, 0xFF3A2A3E, hh(r, c) * 0.35f));
+                    cv.drawRect(x + dens, r * bh + dens, x + bw - dens, (r + 1) * bh - dens, p);
+                }
             }
         }
         glow(cv, w * 0.2f, h * 0.88f, w * 0.5f, 0xFFFF5FA2, 34);
         glow(cv, w * 0.85f, h * 0.60f, w * 0.45f, 0xFF5CE1E6, 28);
-        float lx = w * 0.84f + ox * 6f, ly = h * 0.04f;
+        // the streetlamp hangs between the title and the info button
+        float lx = w * 0.64f + ox * 6f, ly = h * 0.04f;
         float flick = 0.8f + 0.2f * (float) Math.sin(now / 70.0) * (hh((int) (now / 400), 9) > 0.85f ? 0.5f : 1f);
         path.reset();
         path.moveTo(lx - 6 * dens, ly + 8 * dens);
         path.lineTo(lx + 6 * dens, ly + 8 * dens);
-        path.lineTo(lx + w * 0.45f, h * 0.46f);
-        path.lineTo(lx - w * 0.45f, h * 0.46f);
+        path.lineTo(lx + w * 0.40f, h * 0.46f);
+        path.lineTo(lx - w * 0.40f, h * 0.46f);
         path.close();
         p.setStyle(Paint.Style.FILL);
         p.setColor(al(0xFFFFC66B, (int) (24 * flick)));
         cv.drawPath(path, p);
-        glow(cv, lx, ly + 10 * dens, w * 0.5f, 0xFFFFC66B, (int) (110 * flick));
-        rr(cv, lx - 14 * dens, ly - 4 * dens, lx + 14 * dens, ly + 8 * dens, 5 * dens, 0xFF0A0710);
+        glow(cv, lx, ly + 10 * dens, w * 0.45f, 0xFFFFC66B, (int) (110 * flick));
+        rr(cv, lx - 12 * dens, ly - 4 * dens, lx + 12 * dens, ly + 8 * dens, 5 * dens, 0xFF0A0710);
         float ccx = cx(Skin.COVER), ccy = cy(Skin.COVER), half = sq() * 0.58f;
         cv.save();
         cv.rotate(-3f, ccx, ccy);
