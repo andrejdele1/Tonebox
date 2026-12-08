@@ -17,6 +17,11 @@ public class PlayerState {
     public static int virtStrength = 700;
     public static float speed = 1f;
     public static int trans = 1; // 0 off, 1 gapless, 3 / 6 / 10 = crossfade seconds
+    // equalizer: each band is -100..100 (percent of the phone's band range)
+    public static boolean eqOn = false, bassOn = false;
+    public static int eqPreset = 0; // index of the preset, -1 = custom
+    public static int bassStrength = 600; // 0..1000
+    public static int[] eqBands = new int[5];
     public static final List<Runnable> listeners = new ArrayList<>();
 
     public static Track current() {
@@ -101,6 +106,19 @@ public class PlayerState {
         notifyChanged();
     }
 
+    // puts the song at the very end of the queue
+    public static void addToQueue(Context c, Track t) {
+        if (queue.isEmpty()) {
+            List<Track> l = new ArrayList<>();
+            l.add(t);
+            start(c, l, 0);
+            return;
+        }
+        queue.add(t);
+        original.add(t);
+        notifyChanged();
+    }
+
     public static void jumpTo(Context c, int i) {
         if (i < 0 || i >= queue.size()) return;
         index = i;
@@ -143,6 +161,16 @@ public class PlayerState {
         virtStrength = sp.getInt("virt_str", 700);
         speed = sp.getFloat("speed", 1f);
         trans = sp.getInt("trans", 1);
+        eqOn = sp.getBoolean("eq_on", false);
+        eqPreset = sp.getInt("eq_preset", 0);
+        bassOn = sp.getBoolean("bass_on", false);
+        bassStrength = sp.getInt("bass_str", 600);
+        try {
+            String[] p = sp.getString("eq_bands", "0,0,0,0,0").split(",");
+            for (int i = 0; i < 5 && i < p.length; i++) {
+                eqBands[i] = Math.max(-100, Math.min(100, Integer.parseInt(p[i].trim())));
+            }
+        } catch (Exception e) { }
     }
 
     public static void setFx(boolean on, int strength) {
@@ -152,6 +180,25 @@ public class PlayerState {
             MusicLibrary.sp.edit().putBoolean("virt_on", on).putInt("virt_str", strength).apply();
         }
         if (PlayerService.inst != null) PlayerService.inst.applyFx();
+    }
+
+    // saves the equalizer / bass boost settings and applies them right away
+    public static void eqChanged() {
+        if (MusicLibrary.sp != null) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < eqBands.length; i++) {
+                if (i > 0) sb.append(',');
+                sb.append(eqBands[i]);
+            }
+            MusicLibrary.sp.edit()
+                    .putBoolean("eq_on", eqOn)
+                    .putInt("eq_preset", eqPreset)
+                    .putString("eq_bands", sb.toString())
+                    .putBoolean("bass_on", bassOn)
+                    .putInt("bass_str", bassStrength)
+                    .apply();
+        }
+        if (PlayerService.inst != null) PlayerService.inst.applyEq();
     }
 
     public static void setSpeed(float s) {
