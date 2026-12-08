@@ -3,7 +3,6 @@ package com.example.tonebox;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
@@ -26,7 +25,7 @@ public class NowPlayingScreen extends FrameLayout {
     ImageView cover;
     TextView title, artist, cur, tot, sleepLabel, npLabel;
     ImageButton heart, shuffleB, repeatB, play, sleepBtn, soundBtn, down, infoB, queueB, prev, next, b15, f15;
-    SeekBar seek;
+    WaveSeek seek;
     boolean dragging, lastFx;
     long shown = -1;
     long bgStamp = -2;
@@ -114,10 +113,8 @@ public class NowPlayingScreen extends FrameLayout {
             if (this.onLike != null) this.onLike.run();
         });
 
-        seek = new SeekBar(c);
-        seek.setProgressTintList(ColorStateList.valueOf(UiUtil.ACCENT));
-        seek.setThumbTintList(ColorStateList.valueOf(UiUtil.ACCENT));
-        seek.setProgressBackgroundTintList(ColorStateList.valueOf(UiUtil.LINE));
+        // the seek bar is now a waveform; it still behaves like a normal SeekBar
+        seek = new WaveSeek(c);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int pr, boolean user) {
                 if (user) cur.setText(UiUtil.time(pr));
@@ -159,7 +156,9 @@ public class NowPlayingScreen extends FrameLayout {
         sbox.setOnClickListener(x -> SoundPanel.sleep(c));
         sleepBtn.setOnClickListener(x -> SoundPanel.sleep(c));
         soundBtn = Icons.button(c, Icons.SLIDERS, 44, UiUtil.SUB);
-        soundBtn.setOnClickListener(x -> SoundPanel.sound(c));
+        soundBtn.setOnClickListener(x -> Sheet.menu(c, "Sound",
+                new Sheet.Opt("Equalizer", () -> EqSheet.open(c)).icon(Icons.SLIDERS),
+                new Sheet.Opt("Effects & speed", () -> SoundPanel.sound(c)).icon(Icons.SLIDERS)));
 
         // the same order as the Skin.* ids
         all = new View[]{down, npLabel, infoB, queueB, cover, title, artist, heart, seek, cur, tot,
@@ -309,7 +308,8 @@ public class NowPlayingScreen extends FrameLayout {
         Icons.set(next, Icons.NEXT, keyc(true));
         Icons.set(b15, Icons.BACK15, keyc(false));
         Icons.set(f15, Icons.FWD15, keyc(false));
-        seek.setProgressBackgroundTintList(ColorStateList.valueOf(c0 ? UiUtil.LINE : 0x55FFFFFF));
+        seek.onSkin = !c0;
+        seek.invalidate();
         UiUtil.clip(cover, false, d(s == 2 ? 90 : 16));
         cover.setRotation(s == 4 ? -3f : 0f);
         play.setBackground(UiUtil.rounded(UiUtil.ACCENT, d(s == 1 ? 10 : 36)));
@@ -431,6 +431,11 @@ public class NowPlayingScreen extends FrameLayout {
             artist.setText(t.artistRaw);
             seek.setMax((int) Math.max(1, t.durationMs));
             tot.setText(UiUtil.time(t.durationMs));
+            seek.setWave(null);
+            final long waveId = t.id;
+            Waveform.load(ctx, t, w -> {
+                if (shown == waveId) seek.setWave(w);
+            });
             cover.setBackgroundColor(UiUtil.hashColor(t.album));
             CoverLoader.load(cover, CoverLoader.albumKey(t), t, 900);
             if (classic && Beat.mode == 3) loadBgPic(t);
@@ -468,7 +473,8 @@ public class NowPlayingScreen extends FrameLayout {
             sleepLabel.setTextColor(sl == null ? sc() : UiUtil.ACCENT);
             Icons.set(sleepBtn, Icons.MOON, sl == null ? sc() : UiUtil.ACCENT);
         }
-        boolean fx = PlayerState.virtOn || Math.abs(PlayerState.speed - 1f) > 0.01f;
+        boolean fx = PlayerState.virtOn || PlayerState.eqOn || PlayerState.bassOn
+                || Math.abs(PlayerState.speed - 1f) > 0.01f;
         if (lastFx != fx) {
             lastFx = fx;
             Icons.set(soundBtn, Icons.SLIDERS, fx ? UiUtil.ACCENT : sc());
