@@ -3,6 +3,8 @@ package com.example.tonebox;
 import android.app.*;
 import android.graphics.Bitmap;
 import android.media.*;
+import android.media.audiofx.BassBoost;
+import android.media.audiofx.Equalizer;
 import android.media.audiofx.Virtualizer;
 import android.media.session.*;
 import android.os.*;
@@ -21,6 +23,8 @@ public abstract class PlayerBase extends Service {
     NotificationManager nm;
     Bitmap art;
     Virtualizer virt;
+    Equalizer eq;
+    BassBoost bass;
     float vol = 1f;
     Runnable fadeTask, xTask;
     final Handler handler = new Handler(Looper.getMainLooper());
@@ -57,6 +61,8 @@ public abstract class PlayerBase extends Service {
         dropNext();
         Beat.detach();
         if (virt != null) { try { virt.release(); } catch (Exception e) { } virt = null; }
+        if (eq != null) { try { eq.release(); } catch (Exception e) { } eq = null; }
+        if (bass != null) { try { bass.release(); } catch (Exception e) { } bass = null; }
         if (mp != null) { try { mp.release(); } catch (Exception e) { } mp = null; }
         prepared = false;
     }
@@ -95,13 +101,50 @@ public abstract class PlayerBase extends Service {
         try {
             if (!PlayerState.virtOn || mp == null) {
                 if (virt != null) { virt.release(); virt = null; }
-                return;
+            } else {
+                if (virt == null) virt = new Virtualizer(0, mp.getAudioSessionId());
+                virt.setStrength((short) PlayerState.virtStrength);
+                virt.setEnabled(true);
             }
-            if (virt == null) virt = new Virtualizer(0, mp.getAudioSessionId());
-            virt.setStrength((short) PlayerState.virtStrength);
-            virt.setEnabled(true);
         } catch (Throwable e) {
             virt = null;
+        }
+        applyEq();
+    }
+
+    // equalizer + bass boost, on the shared audio session
+    public void applyEq() {
+        try {
+            if (!PlayerState.eqOn || mp == null) {
+                if (eq != null) { eq.release(); eq = null; }
+            } else {
+                if (eq == null) eq = new Equalizer(0, mp.getAudioSessionId());
+                short n = eq.getNumberOfBands();
+                short[] range = eq.getBandLevelRange();
+                int[] b = PlayerState.eqBands;
+                for (short i = 0; i < n; i++) {
+                    int src = n <= 1 ? 0 : Math.round(i * (b.length - 1) / (float) (n - 1));
+                    int v = b[src];
+                    int level = v >= 0 ? v * range[1] / 100 : -v * range[0] / 100;
+                    eq.setBandLevel(i, (short) level);
+                }
+                eq.setEnabled(true);
+            }
+        } catch (Throwable e) {
+            try { if (eq != null) eq.release(); } catch (Throwable x) { }
+            eq = null;
+        }
+        try {
+            if (!PlayerState.bassOn || mp == null) {
+                if (bass != null) { bass.release(); bass = null; }
+            } else {
+                if (bass == null) bass = new BassBoost(0, mp.getAudioSessionId());
+                if (bass.getStrengthSupported()) bass.setStrength((short) PlayerState.bassStrength);
+                bass.setEnabled(true);
+            }
+        } catch (Throwable e) {
+            try { if (bass != null) bass.release(); } catch (Throwable x) { }
+            bass = null;
         }
     }
 
@@ -330,4 +373,4 @@ public abstract class PlayerBase extends Service {
         afterChange();
         loadArt(t);
     }
-    }
+}
