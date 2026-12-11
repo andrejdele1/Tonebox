@@ -16,6 +16,9 @@ public class UiUtil {
     public static int BG = 0xFF0E0E11, CARD = 0xFF1C1C22, SHEET = 0xFF1A1A20, LINE = 0xFF3A3A44,
             TEXT = 0xFFF4F4F6, SUB = 0xFFA1A1AD, ACCENT = 0xFFFF6B3D, ON_ACCENT = 0xFF101014;
 
+    // heavy font for big titles and numbers
+    public static final Typeface HEAD = Typeface.create("sans-serif-black", Typeface.NORMAL);
+
     public static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
     }
@@ -25,7 +28,7 @@ public class UiUtil {
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        if (bold) t.setTypeface(sp >= 20 ? HEAD : Typeface.DEFAULT_BOLD);
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
         return t;
