@@ -2,17 +2,21 @@ package com.example.tonebox;
 
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
+import android.app.Activity;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
+import android.view.GestureDetector;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.*;
 
 public class NowPlayingScreen extends FrameLayout {
@@ -22,6 +26,8 @@ public class NowPlayingScreen extends FrameLayout {
     BgView bg;
     SceneView scene;
     SkinLayout skinLay;
+    Grain grain;
+    Burst burst;
     LinearLayout classicCol, sbox;
     View[] all;
     ImageView cover;
@@ -33,6 +39,7 @@ public class NowPlayingScreen extends FrameLayout {
     long bgStamp = -2;
     int applied = -1;
     int bgSkin = -1;
+    int lastPlay = -1;
     String lastSleep = "?";
     ObjectAnimator spin;
     final Runnable listener = this::refresh;
@@ -91,6 +98,28 @@ public class NowPlayingScreen extends FrameLayout {
                     }).icon(Icons.CLOSE));
             return true;
         });
+        // swipe the cover left / right for next / previous, swipe down to close the player
+        final GestureDetector gd = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
+            public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
+                if (e1 == null || e2 == null) return false;
+                float dx = e2.getRawX() - e1.getRawX();
+                float dy = e2.getRawY() - e1.getRawY();
+                if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > d(60) && Math.abs(vx) > 600) {
+                    swipeSkip(dx < 0);
+                    return true;
+                }
+                if (dy > d(70) && dy > Math.abs(dx) && vy > 600) {
+                    Motion.tick(cover);
+                    close();
+                    return true;
+                }
+                return false;
+            }
+        });
+        cover.setOnTouchListener((v, e) -> {
+            gd.onTouchEvent(e);
+            return false;
+        });
 
         title = UiUtil.tv(c, "", 22, UiUtil.TEXT, true);
         artist = UiUtil.tv(c, "", 15, UiUtil.SUB, false);
@@ -114,6 +143,7 @@ public class NowPlayingScreen extends FrameLayout {
             if (MusicLibrary.isLiked(t)) {
                 Motion.pop(heart);
                 Motion.buzz(heart);
+                burstAt(heart);
             }
             if (this.onLike != null) this.onLike.run();
         });
@@ -198,7 +228,13 @@ public class NowPlayingScreen extends FrameLayout {
                     new Sheet.Opt(CoverLoader.trim ? "Cover picture: fill (tap for fit)" : "Cover picture: fit (tap for fill)",
                             () -> toggleTrim()).icon(Icons.PALETTE),
                     new Sheet.Opt(Theme.followCover ? "Cover colors: on (tap to turn off)" : "Cover colors: off (tap to turn on)",
-                            () -> toggleCoverColors()).icon(Icons.PALETTE));
+                            () -> toggleCoverColors()).icon(Icons.PALETTE),
+                    new Sheet.Opt(Theme.vinyl ? "Record cover (Classic): on" : "Record cover (Classic): off",
+                            () -> toggleVinyl()).icon(Icons.CIRCLE),
+                    new Sheet.Opt(Theme.grain ? "Film grain (styles): on" : "Film grain (styles): off",
+                            () -> toggleGrain()).icon(Icons.PALETTE),
+                    new Sheet.Opt(Theme.skinTheme ? "App colors follow style: on" : "App colors follow style: off",
+                            () -> toggleSkinTheme()).icon(Icons.PALETTE));
         });
 
         // the same order as the Skin.* ids
@@ -208,9 +244,13 @@ public class NowPlayingScreen extends FrameLayout {
         bg = new BgView(c);
         scene = new SceneView(c);
         skinLay = new SkinLayout(c);
+        grain = new Grain(c);
+        burst = new Burst(c);
         addView(bg, new FrameLayout.LayoutParams(-1, -1));
         addView(scene, new FrameLayout.LayoutParams(-1, -1));
         addView(skinLay, new FrameLayout.LayoutParams(-1, -1));
+        addView(grain, new FrameLayout.LayoutParams(-1, -1));
+        addView(burst, new FrameLayout.LayoutParams(-1, -1));
         applySkin();
     }
 
@@ -226,6 +266,54 @@ public class NowPlayingScreen extends FrameLayout {
         if (Theme.followCover) shown = -1;
         refresh();
         PlayerState.notifyChanged();
+    }
+
+    void toggleVinyl() {
+        Theme.setVinyl(!Theme.vinyl);
+        style(Skin.cur());
+        syncSpin();
+    }
+
+    void toggleGrain() {
+        Theme.setGrain(!Theme.grain);
+        style(Skin.cur());
+    }
+
+    // the whole app is rebuilt so every screen gets the new colors
+    void toggleSkinTheme() {
+        Theme.setSkinTheme(!Theme.skinTheme);
+        if (ctx instanceof Activity) ((Activity) ctx).recreate();
+    }
+
+    // the burst of dots around a button (position is worked out relative to this screen)
+    void burstAt(View v) {
+        int[] a = new int[2];
+        int[] b = new int[2];
+        v.getLocationOnScreen(a);
+        getLocationOnScreen(b);
+        burst.fire(a[0] - b[0] + v.getWidth() / 2f, a[1] - b[1] + v.getHeight() / 2f, UiUtil.ACCENT);
+    }
+
+    void swipeSkip(final boolean fwd) {
+        Motion.buzz(cover);
+        final float off = d(70);
+        cover.animate().translationX(fwd ? -off : off).alpha(0.2f).setDuration(110).withEndAction(() -> {
+            PlayerState.cmd(ctx, fwd ? PlayerService.A_NEXT : PlayerService.A_PREV);
+            cover.setTranslationX(fwd ? off : -off);
+            cover.animate().translationX(0f).alpha(1f).setDuration(180).start();
+        }).start();
+    }
+
+    // the play button shrinks, flips its icon and springs back
+    void morphPlay(final boolean nowPlaying) {
+        play.animate().cancel();
+        play.animate().scaleX(0.55f).scaleY(0.55f).rotation(nowPlaying ? 40f : -40f).setDuration(80)
+                .withEndAction(() -> {
+                    Icons.set(play, nowPlaying ? Icons.PAUSE : Icons.PLAY, UiUtil.ON_ACCENT);
+                    play.setRotation(nowPlaying ? -40f : 40f);
+                    play.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(170)
+                            .setInterpolator(new OvershootInterpolator(2f)).start();
+                }).start();
     }
 
     View spacer(Context c, float w) {
@@ -365,8 +453,12 @@ public class NowPlayingScreen extends FrameLayout {
         Icons.set(f15, Icons.FWD15, keyc(false));
         seek.onSkin = !c0;
         seek.invalidate();
-        UiUtil.clip(cover, false, d(s == 2 ? 90 : 16));
+        // record cover (Classic only): round cover with grooves on top
+        boolean vin = c0 && Theme.vinyl;
+        UiUtil.clip(cover, vin, d(s == 2 ? 90 : 16));
+        cover.setForeground(vin ? new Vinyl() : null);
         cover.setRotation(s == 4 ? -3f : 0f);
+        grain.setVisibility(!c0 && Theme.grain ? VISIBLE : GONE);
         play.setBackground(UiUtil.rounded(UiUtil.ACCENT, d(s == 1 ? 10 : 36)));
     }
 
@@ -399,7 +491,8 @@ public class NowPlayingScreen extends FrameLayout {
     }
 
     void syncSpin() {
-        boolean want = Skin.cur() == 2 && PlayerState.playing && isOpen() && !Skin.reduce();
+        boolean spins = Skin.cur() == 2 || (Skin.cur() == 0 && Theme.vinyl);
+        boolean want = spins && PlayerState.playing && isOpen() && !Skin.reduce();
         if (want) {
             if (spin == null) {
                 float r0 = cover.getRotation();
@@ -497,7 +590,14 @@ public class NowPlayingScreen extends FrameLayout {
     }
 
     void refresh() {
-        if (applied != Skin.cur()) applySkin();
+        if (applied != Skin.cur()) {
+            applySkin();
+            // "App colors follow style": the app is rebuilt when the style changes
+            if (Theme.needsRecreate() && ctx instanceof Activity) {
+                ((Activity) ctx).recreate();
+                return;
+            }
+        }
         syncBackdrop();
         final Track t = PlayerState.current();
         if (t == null) return;
@@ -543,7 +643,13 @@ public class NowPlayingScreen extends FrameLayout {
                 });
             }
         }
-        Icons.set(play, PlayerState.playing ? Icons.PAUSE : Icons.PLAY, UiUtil.ON_ACCENT);
+        int pl = PlayerState.playing ? 1 : 0;
+        if (lastPlay != -1 && lastPlay != pl && isOpen() && !Skin.reduce()) {
+            morphPlay(pl == 1);
+        } else {
+            Icons.set(play, pl == 1 ? Icons.PAUSE : Icons.PLAY, UiUtil.ON_ACCENT);
+        }
+        lastPlay = pl;
         boolean liked = MusicLibrary.isLiked(t);
         Icons.set(heart, liked ? Icons.HEART : Icons.HEART_O, liked ? UiUtil.ACCENT : sc());
         Icons.set(shuffleB, Icons.SHUFFLE, togc(PlayerState.shuffle));
