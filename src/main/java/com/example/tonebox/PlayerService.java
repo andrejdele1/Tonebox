@@ -7,6 +7,7 @@ import android.graphics.drawable.Icon;
 import android.media.*;
 import android.media.session.*;
 import android.os.*;
+import android.view.KeyEvent;
 
 public class PlayerService extends PlayerBase {
     public static final String A_PLAY = "tb.play", A_TOGGLE = "tb.toggle", A_NEXT = "tb.next",
@@ -70,6 +71,27 @@ public class PlayerService extends PlayerBase {
         }
         mediaSession = new MediaSession(this, "Tonebox");
         mediaSession.setCallback(new MediaSession.Callback() {
+            // optional: ignore hardware "next / previous" keys (some phones turn a long
+            // press on the volume buttons into a track skip)
+            public boolean onMediaButtonEvent(Intent e) {
+                try {
+                    if (MusicLibrary.sp != null && MusicLibrary.sp.getBoolean("ignore_skip_keys", false)) {
+                        KeyEvent k = e.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+                        if (k != null) {
+                            int code = k.getKeyCode();
+                            if (code == KeyEvent.KEYCODE_MEDIA_NEXT
+                                    || code == KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                                    || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
+                                    || code == KeyEvent.KEYCODE_MEDIA_REWIND
+                                    || code == KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD
+                                    || code == KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD) {
+                                return true;
+                            }
+                        }
+                    }
+                } catch (Exception x) { }
+                return super.onMediaButtonEvent(e);
+            }
             public void onPlay() { resume(); }
             public void onPause() { pause(); }
             public void onStop() { pause(); }
