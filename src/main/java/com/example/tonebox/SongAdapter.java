@@ -118,6 +118,10 @@ public class SongAdapter extends BaseAdapter {
             PlayerState.playNext(c, t);
             Toast.makeText(c, "Playing next", Toast.LENGTH_SHORT).show();
         }).icon(Icons.NEXT));
+        o.add(new Sheet.Opt("Add to queue", () -> {
+            PlayerState.addToQueue(c, t);
+            Toast.makeText(c, "Added to queue", Toast.LENGTH_SHORT).show();
+        }).icon(Icons.QUEUE));
         o.add(new Sheet.Opt("Song info", () -> InfoSheet.open(c, t)).icon(Icons.INFO));
         o.add(new Sheet.Opt("Edit info", () -> EditSheet.song(c, t, () -> {
             notifyDataSetChanged();
