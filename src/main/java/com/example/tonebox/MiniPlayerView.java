@@ -37,6 +37,7 @@ public class MiniPlayerView extends LinearLayout {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(UiUtil.dp(c, 12), UiUtil.dp(c, 8), UiUtil.dp(c, 6), UiUtil.dp(c, 8));
         iv = UiUtil.cover(c);
+        final ImageView cv = iv;
         UiUtil.clip(iv, false, UiUtil.dp(c, 6));
         row.addView(iv, new LayoutParams(UiUtil.dp(c, 44), UiUtil.dp(c, 44)));
         LinearLayout col = new LinearLayout(c);
@@ -49,11 +50,23 @@ public class MiniPlayerView extends LinearLayout {
         row.addView(col, new LayoutParams(0, -2, 1f));
         play = Icons.button(c, Icons.PLAY, 48, UiUtil.TEXT);
         row.addView(play, new LayoutParams(UiUtil.dp(c, 48), UiUtil.dp(c, 48)));
-        play.setOnClickListener(x -> PlayerState.cmd(getContext(), PlayerService.A_TOGGLE));
+        play.setOnClickListener(x -> {
+            Motion.buzz(x);
+            PlayerState.cmd(getContext(), PlayerService.A_TOGGLE);
+        });
+        Motion.press(play);
         next = Icons.button(c, Icons.NEXT, 48, UiUtil.TEXT);
         row.addView(next, new LayoutParams(UiUtil.dp(c, 48), UiUtil.dp(c, 48)));
-        next.setOnClickListener(x -> PlayerState.cmd(getContext(), PlayerService.A_NEXT));
-        row.setOnClickListener(x -> onOpen.run());
+        next.setOnClickListener(x -> {
+            Motion.buzz(x);
+            PlayerState.cmd(getContext(), PlayerService.A_NEXT);
+        });
+        Motion.press(next);
+        // the player screen grows out of this cover
+        row.setOnClickListener(x -> {
+            Motion.setPivot(cv);
+            onOpen.run();
+        });
         addView(row, new LayoutParams(-1, -2));
         bar = new Bar(c);
         addView(bar, new LayoutParams(-1, UiUtil.dp(c, 2)));
