@@ -1,6 +1,7 @@
 package com.example.tonebox;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.view.Gravity;
@@ -23,6 +24,8 @@ public class MiniPlayerView extends LinearLayout {
     final TextView title, artist;
     final ImageButton play, next;
     final Bar bar;
+    final Glass.Bg glass;
+    long tintFor = -1;
     final Runnable listener = this::refresh;
     final Runnable tick = new Runnable() {
         public void run() { updateBar(); postDelayed(this, 500); }
@@ -31,7 +34,8 @@ public class MiniPlayerView extends LinearLayout {
     public MiniPlayerView(Context c, final Runnable onOpen) {
         super(c);
         setOrientation(VERTICAL);
-        setBackgroundColor(UiUtil.CARD);
+        glass = new Glass.Bg(c);
+        setBackground(glass);
         setVisibility(GONE);
         LinearLayout row = new LinearLayout(c);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -86,7 +90,7 @@ public class MiniPlayerView extends LinearLayout {
     }
 
     void refresh() {
-        Track t = PlayerState.current();
+        final Track t = PlayerState.current();
         if (t == null) { setVisibility(GONE); return; }
         setVisibility(VISIBLE);
         title.setText(t.title);
@@ -94,6 +98,18 @@ public class MiniPlayerView extends LinearLayout {
         iv.setBackgroundColor(UiUtil.hashColor(t.album));
         CoverLoader.load(iv, CoverLoader.albumKey(t), t, 120);
         Icons.set(play, PlayerState.playing ? Icons.PAUSE : Icons.PLAY, UiUtil.TEXT);
+        // the glass takes the color of the cover
+        if (tintFor != t.id) {
+            tintFor = t.id;
+            final long id = t.id;
+            CoverLoader.pool.execute(() -> {
+                Bitmap b = CoverLoader.get(CoverLoader.albumKey(t), t, 120);
+                final int col = CoverLoader.dominant(b, t.album);
+                CoverLoader.main.post(() -> {
+                    if (tintFor == id) glass.setTint(col);
+                });
+            });
+        }
         updateBar();
     }
 
