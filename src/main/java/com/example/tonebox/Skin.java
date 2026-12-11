@@ -29,9 +29,9 @@ public class Skin {
         put(t, SEEK, .09f, .425f, .82f, .04f);
         put(t, CUR, .10f, .465f, .20f, .03f);
         put(t, TOT, .70f, .465f, .20f, .03f);
-        put(t, TITLE, .10f, .50f, .70f, .04f);
-        put(t, ARTIST, .10f, .54f, .70f, .03f);
-        put(t, HEART, .80f, .50f, .12f, .06f);
+        put(t, TITLE, .17f, .50f, .66f, .04f);
+        put(t, ARTIST, .17f, .54f, .66f, .03f);
+        put(t, HEART, .84f, .50f, .11f, .06f);
         put(t, SHUF, .18f, .635f, .14f, .06f);
         put(t, REP, .68f, .635f, .14f, .06f);
         put(t, SOUND, .43f, .60f, .14f, .055f);
@@ -44,9 +44,9 @@ public class Skin {
 
         t = T[2]; // dj deck
         put(t, COVER, .32f, .187f, .36f, .166f);
-        put(t, TITLE, .10f, .478f, .70f, .036f);
-        put(t, ARTIST, .10f, .514f, .70f, .03f);
-        put(t, HEART, .80f, .478f, .12f, .06f);
+        put(t, TITLE, .17f, .478f, .66f, .036f);
+        put(t, ARTIST, .17f, .514f, .66f, .03f);
+        put(t, HEART, .84f, .478f, .11f, .06f);
         put(t, SEEK, .08f, .56f, .84f, .045f);
         put(t, CUR, .08f, .605f, .20f, .03f);
         put(t, TOT, .72f, .605f, .20f, .03f);
@@ -62,9 +62,9 @@ public class Skin {
 
         t = T[3]; // stage
         put(t, COVER, .29f, .105f, .42f, .19f);
-        put(t, TITLE, .10f, .315f, .70f, .036f);
-        put(t, ARTIST, .10f, .35f, .70f, .03f);
-        put(t, HEART, .80f, .315f, .12f, .06f);
+        put(t, TITLE, .17f, .315f, .66f, .036f);
+        put(t, ARTIST, .17f, .35f, .66f, .03f);
+        put(t, HEART, .84f, .315f, .11f, .06f);
         put(t, SEEK, .08f, .615f, .84f, .045f);
         put(t, CUR, .08f, .66f, .20f, .03f);
         put(t, TOT, .72f, .66f, .20f, .03f);
@@ -80,9 +80,9 @@ public class Skin {
 
         t = T[4]; // graffiti wall
         put(t, COVER, .21f, .115f, .58f, .27f);
-        put(t, TITLE, .08f, .465f, .76f, .045f);
-        put(t, ARTIST, .08f, .51f, .76f, .03f);
-        put(t, HEART, .82f, .465f, .12f, .06f);
+        put(t, TITLE, .17f, .465f, .66f, .045f);
+        put(t, ARTIST, .17f, .51f, .66f, .03f);
+        put(t, HEART, .84f, .465f, .11f, .06f);
         put(t, SEEK, .08f, .57f, .84f, .045f);
         put(t, CUR, .08f, .615f, .20f, .03f);
         put(t, TOT, .72f, .615f, .20f, .03f);
