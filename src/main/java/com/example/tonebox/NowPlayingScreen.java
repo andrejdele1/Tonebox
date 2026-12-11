@@ -10,6 +10,8 @@ import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
 import android.widget.*;
 
@@ -109,42 +111,74 @@ public class NowPlayingScreen extends FrameLayout {
             if (t == null) return;
             MusicLibrary.toggleLike(t);
             refresh();
-            if (MusicLibrary.isLiked(t)) Motion.pop(heart);
+            if (MusicLibrary.isLiked(t)) {
+                Motion.pop(heart);
+                Motion.buzz(heart);
+            }
             if (this.onLike != null) this.onLike.run();
         });
 
-        // the seek bar is now a waveform; it still behaves like a normal SeekBar
+        // the seek bar is a waveform; it still behaves like a normal SeekBar
         seek = new WaveSeek(c);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int pr, boolean user) {
                 if (user) cur.setText(UiUtil.time(pr));
             }
-            public void onStartTrackingTouch(SeekBar s) { dragging = true; }
+            public void onStartTrackingTouch(SeekBar s) {
+                dragging = true;
+                Motion.tick(s);
+            }
             public void onStopTrackingTouch(SeekBar s) {
                 dragging = false;
                 PlayerState.seek(s.getProgress());
+                Motion.tick(s);
             }
         });
         cur = UiUtil.tv(c, "0:00", 12, UiUtil.SUB, false);
         tot = UiUtil.tv(c, "0:00", 12, UiUtil.SUB, false);
 
         shuffleB = Icons.button(c, Icons.SHUFFLE, 48, UiUtil.SUB);
-        shuffleB.setOnClickListener(x -> PlayerState.toggleShuffle());
+        shuffleB.setOnClickListener(x -> {
+            Motion.buzz(x);
+            PlayerState.toggleShuffle();
+        });
         repeatB = Icons.button(c, Icons.REPEAT, 48, UiUtil.SUB);
-        repeatB.setOnClickListener(x -> PlayerState.cycleRepeat());
+        repeatB.setOnClickListener(x -> {
+            Motion.buzz(x);
+            PlayerState.cycleRepeat();
+        });
         prev = Icons.button(c, Icons.PREV, 56, UiUtil.TEXT);
         next = Icons.button(c, Icons.NEXT, 56, UiUtil.TEXT);
-        prev.setOnClickListener(x -> PlayerState.cmd(c, PlayerService.A_PREV));
-        next.setOnClickListener(x -> PlayerState.cmd(c, PlayerService.A_NEXT));
+        prev.setOnClickListener(x -> {
+            Motion.buzz(x);
+            PlayerState.cmd(c, PlayerService.A_PREV);
+        });
+        next.setOnClickListener(x -> {
+            Motion.buzz(x);
+            PlayerState.cmd(c, PlayerService.A_NEXT);
+        });
+        Motion.press(prev);
+        Motion.press(next);
         play = Icons.button(c, Icons.PLAY, 72, UiUtil.ON_ACCENT);
         play.setBackground(UiUtil.rounded(UiUtil.ACCENT, d(36)));
-        play.setOnClickListener(x -> PlayerState.cmd(c, PlayerService.A_TOGGLE));
+        play.setOnClickListener(x -> {
+            Motion.buzz(x);
+            PlayerState.cmd(c, PlayerService.A_TOGGLE);
+        });
         Motion.press(play);
 
         b15 = Icons.button(c, Icons.BACK15, 52, UiUtil.TEXT);
-        b15.setOnClickListener(x -> skipBy(-15000));
+        b15.setOnClickListener(x -> {
+            Motion.buzz(x);
+            skipBy(-15000);
+        });
         f15 = Icons.button(c, Icons.FWD15, 52, UiUtil.TEXT);
-        f15.setOnClickListener(x -> skipBy(15000));
+        f15.setOnClickListener(x -> {
+            Motion.buzz(x);
+            skipBy(15000);
+        });
+        Motion.press(b15);
+        Motion.press(f15);
         sbox = new LinearLayout(c);
         sbox.setOrientation(LinearLayout.VERTICAL);
         sbox.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -156,9 +190,16 @@ public class NowPlayingScreen extends FrameLayout {
         sbox.setOnClickListener(x -> SoundPanel.sleep(c));
         sleepBtn.setOnClickListener(x -> SoundPanel.sleep(c));
         soundBtn = Icons.button(c, Icons.SLIDERS, 44, UiUtil.SUB);
-        soundBtn.setOnClickListener(x -> Sheet.menu(c, "Sound",
-                new Sheet.Opt("Equalizer", () -> EqSheet.open(c)).icon(Icons.SLIDERS),
-                new Sheet.Opt("Effects & speed", () -> SoundPanel.sound(c)).icon(Icons.SLIDERS)));
+        soundBtn.setOnClickListener(x -> {
+            Motion.buzz(x);
+            Sheet.menu(c, "Sound & looks",
+                    new Sheet.Opt("Equalizer", () -> EqSheet.open(c)).icon(Icons.SLIDERS),
+                    new Sheet.Opt("Effects & speed", () -> SoundPanel.sound(c)).icon(Icons.SLIDERS),
+                    new Sheet.Opt(CoverLoader.trim ? "Cover picture: fill (tap for fit)" : "Cover picture: fit (tap for fill)",
+                            () -> toggleTrim()).icon(Icons.PALETTE),
+                    new Sheet.Opt(Theme.followCover ? "Cover colors: on (tap to turn off)" : "Cover colors: off (tap to turn on)",
+                            () -> toggleCoverColors()).icon(Icons.PALETTE));
+        });
 
         // the same order as the Skin.* ids
         all = new View[]{down, npLabel, infoB, queueB, cover, title, artist, heart, seek, cur, tot,
@@ -171,6 +212,20 @@ public class NowPlayingScreen extends FrameLayout {
         addView(scene, new FrameLayout.LayoutParams(-1, -1));
         addView(skinLay, new FrameLayout.LayoutParams(-1, -1));
         applySkin();
+    }
+
+    void toggleTrim() {
+        CoverLoader.setTrim(!CoverLoader.trim);
+        reset();
+        PlayerState.notifyChanged();
+    }
+
+    void toggleCoverColors() {
+        Theme.setFollowCover(!Theme.followCover);
+        style(Skin.cur());
+        if (Theme.followCover) shown = -1;
+        refresh();
+        PlayerState.notifyChanged();
     }
 
     View spacer(Context c, float w) {
@@ -376,19 +431,41 @@ public class NowPlayingScreen extends FrameLayout {
         super.onDetachedFromWindow();
     }
 
+    int statusBar() {
+        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        return id > 0 ? getResources().getDimensionPixelSize(id) : 0;
+    }
+
+    // the screen grows out of the mini player's cover
     public void open() {
         animate().cancel();
+        boolean red = Skin.reduce();
+        setPivotX(Motion.px > 0 ? Motion.px : d(34));
+        setPivotY(Motion.py > 0 ? Math.max(0, Motion.py - statusBar())
+                : getResources().getDisplayMetrics().heightPixels - d(120));
         setVisibility(VISIBLE);
-        setTranslationY(getResources().getDisplayMetrics().heightPixels);
-        animate().translationY(0).setDuration(260).start();
+        setTranslationY(0);
+        setScaleX(red ? 1f : 0.12f);
+        setScaleY(red ? 1f : 0.12f);
+        setAlpha(0f);
+        animate().scaleX(1f).scaleY(1f).alpha(1f)
+                .setDuration(red ? 160 : 300)
+                .setInterpolator(new DecelerateInterpolator(1.6f))
+                .start();
         reset();
     }
 
     public void close() {
         animate().cancel();
-        animate().translationY(getResources().getDisplayMetrics().heightPixels).setDuration(220)
+        boolean red = Skin.reduce();
+        animate().scaleX(red ? 1f : 0.12f).scaleY(red ? 1f : 0.12f).alpha(0f)
+                .setDuration(red ? 140 : 230)
+                .setInterpolator(new AccelerateInterpolator(1.4f))
                 .withEndAction(() -> {
                     setVisibility(GONE);
+                    setScaleX(1f);
+                    setScaleY(1f);
+                    setAlpha(1f);
                     setTranslationY(0);
                     bg.setActive(false);
                     scene.setActive(false);
@@ -447,6 +524,21 @@ public class NowPlayingScreen extends FrameLayout {
                     final int col = Theme.tint(CoverLoader.dominant(b, t.album));
                     CoverLoader.main.post(() -> {
                         if (shown == id) setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{col, UiUtil.BG}));
+                    });
+                });
+            }
+            // accent that follows the cover (only when "Cover colors" is on)
+            if (Theme.followCover) {
+                final long cid = t.id;
+                CoverLoader.pool.execute(() -> {
+                    Bitmap b = CoverLoader.get(CoverLoader.albumKey(t), t, 300);
+                    final int col = Theme.vivid(CoverLoader.dominant(b, t.album));
+                    CoverLoader.main.post(() -> {
+                        if (shown == cid && Theme.followCover) {
+                            Theme.setLive(col);
+                            style(Skin.cur());
+                            PlayerState.notifyChanged();
+                        }
                     });
                 });
             }
