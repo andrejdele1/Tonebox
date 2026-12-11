@@ -16,7 +16,7 @@ public class NavBar extends LinearLayout {
 
     public NavBar(Context c, final Pick p) {
         super(c);
-        setBackgroundColor(UiUtil.CARD);
+        setBackground(new Glass.Bg(c));
         setPadding(0, UiUtil.dp(c, 4), 0, UiUtil.dp(c, 2));
         for (int i = 0; i < 3; i++) {
             final int idx = i;
@@ -30,7 +30,11 @@ public class NavBar extends LinearLayout {
             lb[i] = UiUtil.tv(c, NAMES[i], 11, UiUtil.SUB, true);
             lb[i].setGravity(Gravity.CENTER);
             cell.addView(lb[i]);
-            cell.setOnClickListener(x -> p.pick(idx));
+            cell.setOnClickListener(x -> {
+                Motion.tick(x);
+                p.pick(idx);
+            });
+            Motion.press(cell);
             addView(cell, new LayoutParams(0, -2, 1f));
         }
     }
