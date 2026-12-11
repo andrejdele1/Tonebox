@@ -41,10 +41,15 @@ public class EqSheet {
         return s;
     }
 
+    static boolean skipKeysIgnored() {
+        return MusicLibrary.sp != null && MusicLibrary.sp.getBoolean("ignore_skip_keys", false);
+    }
+
     public static void open(final Context c) {
         LinearLayout body = Sheet.open(c, "Equalizer", false);
         final TextView onBtn = UiUtil.pill(c, "Equalizer");
         final TextView bassBtn = UiUtil.pill(c, "Bass boost");
+        final TextView keysBtn = UiUtil.pill(c, "Ignore skip keys");
         final TextView[] pills = new TextView[NAMES.length];
         final SeekBar[] sl = new SeekBar[5];
         final SeekBar[] bassSl = new SeekBar[1];
@@ -123,6 +128,26 @@ public class EqSheet {
         TextView hint = UiUtil.tv(c, "Bass boost isn't supported on every phone", 12, UiUtil.SUB, false);
         hint.setPadding(0, UiUtil.dp(c, 4), 0, 0);
         body.addView(hint);
+
+        // stops the volume / headset buttons from skipping songs
+        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(-2, -2);
+        kl.topMargin = UiUtil.dp(c, 14);
+        body.addView(keysBtn, kl);
+        TextView kh = UiUtil.tv(c, "On: hardware next/previous keys (volume long-press, headset) are ignored. The buttons on screen and in the notification still work.", 12, UiUtil.SUB, false);
+        kh.setSingleLine(false);
+        kh.setPadding(0, UiUtil.dp(c, 4), 0, 0);
+        body.addView(kh);
+        final Runnable keysSync = () -> {
+            keysBtn.setText(skipKeysIgnored() ? "Ignore skip keys: on" : "Ignore skip keys: off");
+            UiUtil.selectPill(keysBtn, skipKeysIgnored());
+        };
+        keysBtn.setOnClickListener(x -> {
+            if (MusicLibrary.sp != null) {
+                MusicLibrary.sp.edit().putBoolean("ignore_skip_keys", !skipKeysIgnored()).apply();
+            }
+            keysSync.run();
+        });
+        keysSync.run();
 
         onBtn.setOnClickListener(x -> {
             PlayerState.eqOn = !PlayerState.eqOn;
