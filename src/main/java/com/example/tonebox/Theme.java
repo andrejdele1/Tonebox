@@ -13,6 +13,8 @@ public class Theme {
             0xFF22C7F2, 0xFF1ED6A4, 0xFF7ED957, 0xFFFFC53D, 0xFFFF9F43};
     public static int mode = DARK, accent = 0xFFFF6B3D;
     public static boolean light, skipScan;
+    // when on, the accent color follows the picture of the current song
+    public static boolean followCover;
 
     public static int resolve(Context c, int m) {
         if (m != SYSTEM) return m;
@@ -52,6 +54,7 @@ public class Theme {
     public static void load(Context c, SharedPreferences sp) {
         mode = sp.getInt("theme_mode", DARK);
         accent = sp.getInt("accent", 0xFFFF6B3D);
+        followCover = sp.getBoolean("follow_cover", false);
         apply(c);
     }
 
@@ -84,5 +87,32 @@ public class Theme {
         }
         UiUtil.ACCENT = accent;
         UiUtil.ON_ACCENT = onColor(accent);
+    }
+
+    // ---- accent that follows the song's cover ----
+
+    public static void setFollowCover(boolean on) {
+        followCover = on;
+        if (MusicLibrary.sp != null) MusicLibrary.sp.edit().putBoolean("follow_cover", on).apply();
+        if (!on) resetAccent();
+    }
+
+    // makes a bright, saturated accent out of the cover's average color (gray covers keep the normal accent)
+    public static int vivid(int c) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(c, hsv);
+        if (hsv[1] < 0.12f) return accent;
+        hsv[1] = Math.max(0.55f, Math.min(1f, hsv[1]));
+        hsv[2] = light ? 0.78f : 0.95f;
+        return Color.HSVToColor(hsv);
+    }
+
+    public static void setLive(int c) {
+        UiUtil.ACCENT = c;
+        UiUtil.ON_ACCENT = onColor(c);
+    }
+
+    public static void resetAccent() {
+        setLive(accent);
     }
 }
