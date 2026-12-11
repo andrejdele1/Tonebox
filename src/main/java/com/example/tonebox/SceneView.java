@@ -31,7 +31,9 @@ public class SceneView extends View implements SensorEventListener {
     int skin;
     boolean active, reg;
     float tx, ty, ox, oy, arm, lv, w, h;
-    long now;
+    long now, lastNow;
+    // animation clock: only moves while music plays, and runs faster on loud parts
+    float phase;
     RadialGradient vig;
     float vigW, vigH;
 
@@ -209,6 +211,9 @@ public class SceneView extends View implements SensorEventListener {
         boolean red = Skin.reduce();
         now = red ? 0 : SystemClock.uptimeMillis();
         lv = red ? 0.15f : Beat.level(now, active);
+        long dt = (lastNow == 0 || now < lastNow) ? 0 : Math.min(100, now - lastNow);
+        lastNow = now;
+        if (active && !red) phase += dt * (1f + lv);
         ox = red ? 0 : tx * dens;
         oy = red ? 0 : ty * dens;
         if (skin == 1) roof(cv);
@@ -290,11 +295,53 @@ public class SceneView extends View implements SensorEventListener {
         }
     }
 
+    // the strip under the boombox: two spinning cassette reels and a VU meter
+    void deckStrip(Canvas cv, float top) {
+        int ac = UiUtil.ACCENT;
+        float stripH = h - top;
+        float cyy = top + stripH * 0.42f;
+        float r = Math.min(stripH * 0.30f, w * 0.07f);
+        float[] xs = {w * 0.22f, w * 0.78f};
+        for (int k = 0; k < 2; k++) {
+            float x = xs[k];
+            circ(cv, x, cyy, r, 0xFF120D1A, al(ac, 150), 1.5f * dens);
+            float a = (float) Math.toRadians(phase / 9f * (k == 0 ? 1f : 0.8f));
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2.5f * dens);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setColor(0xFFB9AECB);
+            for (int s = 0; s < 3; s++) {
+                float an = a + s * 2.0944f;
+                cv.drawLine(x, cyy, x + (float) Math.cos(an) * r * 0.82f, cyy + (float) Math.sin(an) * r * 0.82f, p);
+            }
+            circ(cv, x, cyy, r * 0.22f, 0xFF3A3048, 0, 0);
+        }
+        float mxx = w * 0.5f;
+        float my = cyy + r * 0.9f;
+        float nr = r * 1.7f;
+        rc.set(mxx - nr, my - nr, mxx + nr, my + nr);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2 * dens);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setColor(al(0xFFFFFFFF, 70));
+        cv.drawArc(rc, 200f, 140f, false, p);
+        p.setColor(al(0xFFFF5C5C, 190));
+        cv.drawArc(rc, 310f, 30f, false, p);
+        float level = Math.min(1f, 0.08f + lv * 0.95f);
+        float ang = (float) Math.toRadians(200f + 140f * level);
+        p.setStrokeWidth(2.5f * dens);
+        p.setColor(ac);
+        cv.drawLine(mxx, my, mxx + (float) Math.cos(ang) * nr * 0.95f, my + (float) Math.sin(ang) * nr * 0.95f, p);
+        circ(cv, mxx, my, 4 * dens, 0xFF3A3048, 0, 0);
+        p.setStyle(Paint.Style.FILL);
+    }
+
     void boombox(Canvas cv) {
         int ac = UiUtil.ACCENT;
         float bt = h * 0.115f, bb = h * 0.905f, bl = w * 0.04f, br = w * 0.96f;
         rr(cv, 0, bb, w, h, 0, 0xFF0A0710);
         rr(cv, 0, bb, w, bb + 2 * dens, 0, al(ac, 120));
+        deckStrip(cv, bb);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(7 * dens);
         p.setStrokeCap(Paint.Cap.ROUND);
@@ -369,9 +416,12 @@ public class SceneView extends View implements SensorEventListener {
         rc.set(pcx - pr * 0.88f, pcy - pr * 0.88f, pcx + pr * 0.88f, pcy + pr * 0.88f);
         p.setStrokeWidth(10 * dens);
         p.setColor(al(0xFFFFFFFF, 22));
-        float a0 = (now / 18f) % 360f;
+        float a0 = (phase / 18f) % 360f;
         cv.drawArc(rc, a0, 34f, false, p);
         cv.drawArc(rc, a0 + 180f, 34f, false, p);
+        // a small marker that spins on the platter edge
+        float ma = (float) Math.toRadians(a0 + 90f);
+        circ(cv, pcx + (float) Math.cos(ma) * pr * 0.97f, pcy + (float) Math.sin(ma) * pr * 0.97f, 3.5f * dens, al(ac, 230), 0, 0);
         glow(cv, pcx, pcy, pr * 0.6f, ac, (int) (30 + 60 * lv));
         float target = active ? 1f : 0f;
         if (Skin.reduce()) arm = target;
@@ -393,7 +443,7 @@ public class SceneView extends View implements SensorEventListener {
         for (int k = 0; k < 3; k++) {
             float sx = w * (0.47f + 0.03f * k);
             rr(cv, sx - 1.5f * dens, h * 0.665f, sx + 1.5f * dens, h * 0.75f, 2 * dens, 0xFF2A2238);
-            float hy = h * (0.67f + 0.07f * (0.5f + 0.5f * (float) Math.sin(now / 400.0 + k * 2.0)) * (0.4f + lv));
+            float hy = h * (0.67f + 0.07f * (0.5f + 0.5f * (float) Math.sin(phase / 400.0 + k * 2.0)) * (0.4f + lv));
             rr(cv, sx - 6 * dens, hy, sx + 6 * dens, hy + 6 * dens, 2 * dens, al(ac, 220));
         }
         int[] pads = {Skin.SHUF, Skin.PREV, Skin.NEXT, Skin.REP};
@@ -401,7 +451,7 @@ public class SceneView extends View implements SensorEventListener {
         glow(cv, cx(Skin.PLAY), cy(Skin.PLAY), w * 0.2f, ac, (int) (60 + 80 * lv));
         p.setStyle(Paint.Style.FILL);
         for (int i = 0; i < 24; i++) {
-            float v = 0.5f + 0.5f * (float) Math.sin(now / 260.0 + i * 0.7 + hh(i, 2) * 6);
+            float v = 0.5f + 0.5f * (float) Math.sin(phase / 260.0 + i * 0.7 + hh(i, 2) * 6);
             float bh = h * 0.06f * (0.2f + 0.8f * v * (0.4f + lv));
             float bx = w * (0.04f + 0.92f * i / 24f);
             rr(cv, bx, h * 0.985f - bh, bx + w * 0.025f, h * 0.985f, 2 * dens, al(ac, 130));
@@ -415,9 +465,10 @@ public class SceneView extends View implements SensorEventListener {
         else fillGrad(cv, 0xFF05040A, mix(0xFF0A0710, ac, 0.12f));
         glow(cv, w * 0.5f, h * 0.30f, w * 0.9f, ac, (int) (30 + 30 * lv));
         p.setStyle(Paint.Style.FILL);
+        // the spotlights sweep faster on loud parts (phase runs faster with the beat)
         for (int i = 0; i < 4; i++) {
             float x0 = w * (i < 2 ? 0.05f + 0.25f * i : 0.70f + 0.25f * (i - 2)) + ox * 6f;
-            float sw = (float) Math.sin(now / 1700.0 + i * 1.9) * w * 0.18f;
+            float sw = (float) Math.sin(phase / 1700.0 + i * 1.9) * w * 0.18f;
             float tx2 = w * (0.25f + 0.17f * i) + sw + ox * 10f;
             path.reset();
             path.moveTo(x0 - 5 * dens, 0);
@@ -442,7 +493,7 @@ public class SceneView extends View implements SensorEventListener {
             for (int i = 0; i < n; i++) {
                 float x = w * (i + 0.5f + (row == 0 ? 0f : 0.4f)) / n + ox * (row == 0 ? 4f : 9f);
                 float ph = i * 1.7f + row * 0.9f;
-                float bob = -(float) Math.abs(Math.sin(now / 260.0 + ph)) * hr * (0.2f + 0.8f * lv);
+                float bob = -(float) Math.abs(Math.sin(phase / 260.0 + ph)) * hr * (0.2f + 0.8f * lv);
                 float cyh = baseY + bob;
                 p.setStyle(Paint.Style.FILL);
                 p.setColor(col);
@@ -450,7 +501,7 @@ public class SceneView extends View implements SensorEventListener {
                 cv.drawRoundRect(rc, hr, hr, p);
                 cv.drawCircle(x, cyh, hr, p);
                 if ((i + row) % 3 == 0) {
-                    float up = (float) (0.6 + 0.4 * Math.sin(now / 220.0 + ph));
+                    float up = (float) (0.6 + 0.4 * Math.sin(phase / 220.0 + ph));
                     float hy = cyh - hr * (1.1f + 1.5f * up);
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(hr * 0.5f);
@@ -459,14 +510,24 @@ public class SceneView extends View implements SensorEventListener {
                     cv.drawLine(x + hr * 1.1f, cyh + hr * 1.2f, x + hr * 1.9f, hy, p);
                     float pw = hr * 0.8f, pht = hr * 1.35f;
                     float pxx = x + hr * 1.9f - pw / 2f, pyy = hy - pht;
-                    glow(cv, x + hr * 1.9f, pyy + pht / 2f, hr * 3.2f, 0xFF9CCBFF, (int) (70 + 50 * Math.sin(now / 300.0 + ph)));
+                    // the phone screens flicker now and then
+                    float fl = hh((int) (phase / 220f) + i, row * 7 + 3) > 0.9f ? 0.3f : 1f;
+                    glow(cv, x + hr * 1.9f, pyy + pht / 2f, hr * 3.2f, 0xFF9CCBFF,
+                            (int) ((70 + 50 * Math.sin(phase / 300.0 + ph)) * fl));
                     rr(cv, pxx, pyy, pxx + pw, pyy + pht, 2 * dens, 0xFF1A1424);
-                    rr(cv, pxx + dens, pyy + dens, pxx + pw - dens, pyy + pht - dens, 1.5f * dens, al(mix(0xFFFFFFFF, ac, 0.25f), 235));
+                    rr(cv, pxx + dens, pyy + dens, pxx + pw - dens, pyy + pht - dens, 1.5f * dens,
+                            al(mix(0xFFFFFFFF, ac, 0.25f), (int) (235 * (0.5f + 0.5f * fl))));
                 }
             }
         }
-        rr(cv, w * 0.04f, h * 0.60f, w * 0.96f, h * 0.915f, 14 * dens, 0xF01C1626);
-        rs(cv, w * 0.04f, h * 0.60f, w * 0.96f, h * 0.915f, 14 * dens, al(ac, 90), 1.5f * dens);
+        // frosted glass control panel: see-through, with a soft light edge on top
+        rr(cv, w * 0.04f, h * 0.60f, w * 0.96f, h * 0.915f, 14 * dens, 0xB31C1626);
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new LinearGradient(0, h * 0.60f, 0, h * 0.70f, 0x30FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+        rc.set(w * 0.04f, h * 0.60f, w * 0.96f, h * 0.70f);
+        cv.drawRoundRect(rc, 14 * dens, 14 * dens, p);
+        p.setShader(null);
+        rs(cv, w * 0.04f, h * 0.60f, w * 0.96f, h * 0.915f, 14 * dens, al(0xFFFFFFFF, 60), 1.2f * dens);
         int[] pads = {Skin.SHUF, Skin.PREV, Skin.NEXT, Skin.REP};
         for (int id : pads) circ(cv, cx(id), cy(id), Math.min(rw(id), rh(id)) * 0.55f, 0xFF2A2238, 0, 0);
         glow(cv, cx(Skin.PLAY), cy(Skin.PLAY), w * 0.2f, ac, (int) (60 + 80 * lv));
@@ -526,6 +587,19 @@ public class SceneView extends View implements SensorEventListener {
             else if (id == Skin.PREV) col = 0xFFFF5FA2;
             else col = 0xFF5CE1E6;
             float rad = Math.min(rw(id), rh(id)) * 0.55f;
+            // a spray-paint drip slowly runs down from each button
+            float t = ((phase / 5200f) + hh(id, 3)) % 1f;
+            float len = h * 0.03f * Math.min(1f, t * 1.5f);
+            int da = (int) (230 * (1f - Math.max(0f, (t - 0.72f) / 0.28f)));
+            float dx = cx(id) + (hh(id, 5) - 0.5f) * rad;
+            float dy0 = cy(id) + rad * 0.85f;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(3 * dens);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setColor(al(col, da));
+            cv.drawLine(dx, dy0, dx, dy0 + len, p);
+            p.setStyle(Paint.Style.FILL);
+            cv.drawCircle(dx, dy0 + len, 3 * dens, p);
             circ(cv, cx(id), cy(id), rad, col, al(0xFFFFFFFF, 200), 2 * dens);
         }
         glow(cv, cx(Skin.PLAY), cy(Skin.PLAY), w * 0.2f, ac, (int) (60 + 80 * lv));
