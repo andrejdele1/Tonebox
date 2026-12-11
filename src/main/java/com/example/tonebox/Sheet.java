@@ -37,6 +37,7 @@ public class Sheet {
         host = h;
         scrim = null;
         card = null;
+        Launch.play(h);
     }
 
     public static boolean isOpen() { return scrim != null; }
@@ -198,4 +199,4 @@ public class Sheet {
         });
         body.addView(buttons(c, no, yes), new LinearLayout.LayoutParams(-1, -2));
     }
-                                                                           }
+}
